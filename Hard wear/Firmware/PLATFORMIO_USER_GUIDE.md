@@ -37,8 +37,12 @@ Sensory-Pin/
 │       ├── platformio.ini             <-- PlatformIO configuration file
 │       ├── PLATFORMIO_USER_GUIDE.md   <-- This manual
 │       │
+│       ├── camera_stream/
+│       │   └── camera_stream.ino      <-- Pure Camera streamer for YOLO (4-byte header)
+│       ├── dual_camera_lidar/
+│       │   └── dual_camera_lidar.ino  <-- Dual-Core Camera + ToF distance (6-byte header)
 │       └── v1_test_wired/
-│           └── v1_test_wired.ino      <-- Main C++ Arduino firmware source code
+│           └── v1_test_wired.ino      <-- ToF-only 3D tracking & ASCII radar
 ```
 
 ---

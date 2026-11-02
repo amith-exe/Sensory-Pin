@@ -33,8 +33,12 @@ Sensory-Pin/
 │   ├── Firmware/                      # PlatformIO firmware project
 │   │   ├── platformio.ini             # PlatformIO build & board configuration
 │   │   ├── PLATFORMIO_USER_GUIDE.md   # Step-by-step flashing & testing guide
+│   │   ├── camera_stream/
+│   │   │   └── camera_stream.ino      # Pure camera streamer for PC YOLO
+│   │   ├── dual_camera_lidar/
+│   │   │   └── dual_camera_lidar.ino  # Dual-core Camera + ToF distance streamer
 │   │   └── v1_test_wired/
-│   │       └── v1_test_wired.ino      # 3D tracking & centroid firmware code
+│   │       └── v1_test_wired.ino      # ToF-only 3D tracking & centroid firmware code
 │   │
 │   ├── hard_wear_setup_guide.md       # Camera streamer & YOLO hardware setup guide
 │   └── test_sensor.py                 # PC Python script for live telemetry monitoring
@@ -112,3 +116,4 @@ python "PC-test\yolo8-code.py"
 ## 📄 License
 
 This project is licensed under the MIT License - see [LICENSE.md](LICENSE.md) for details.
+

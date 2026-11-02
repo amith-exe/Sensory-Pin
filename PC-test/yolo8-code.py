@@ -2,150 +2,155 @@ import time
 import cv2
 import numpy as np
 import serial
+import serial.tools.list_ports
 from ultralytics import YOLO
 
-# ---- Settings ----
-PORT = "COM7"        # change to your port (Device Manager -> Ports)
-BAUD = 921600        # must match SERIAL_BAUD in the .ino
-DTR = False          # set True if you use the native USB (OTG) port and get no data
-IMG_SIZE = 416       # YOLO inference size
-MODEL = "yolov8n.pt"
-MIN_FRAME = 1000
-MAX_FRAME = 100000
-WINDOW = "ESP32-S3 YOLO"
+# ---- Configuration ----
+BAUD = 460800
+IMG_SIZE = 320
+HEADER_SIZE = 4   # 4 for Camera-only, 6 for Dual Camera + ToF distance
+MODEL_NAME = "yolov8n.pt"
+WINDOW_NAME = "ESP32-S3 YOLOv8 Object Detection"
 
-print("Loading model...")
-model = YOLO(MODEL)
+def auto_detect_port():
+    """Auto-detects active ESP32 / USB Serial COM port."""
+    ports = list(serial.tools.list_ports.comports())
+    for p in ports:
+        desc = p.description.lower()
+        if "usb" in desc or "serial" in desc or "ch340" in desc or "cp210" in desc or "jtag" in desc:
+            return p.device
+    if ports:
+        return ports[0].device
+    return "COM9"
 
-cv2.namedWindow(WINDOW, cv2.WINDOW_NORMAL)
+PORT = auto_detect_port()
 
+print(f"Loading YOLO model ({MODEL_NAME})...")
+model = YOLO(MODEL_NAME)
 
-def status(msg, sub=""):
+print(f"Connecting to ESP32 on {PORT} @ {BAUD} baud...")
+ser = serial.Serial()
+ser.port = PORT
+ser.baudrate = BAUD
+ser.timeout = 0.5
+ser.dtr = False
+ser.rts = False
+
+try:
+    ser.open()
+except Exception as e:
+    print(f"Could not open {PORT}: {e}")
+    print("Please make sure the board is plugged in and no Serial Monitor is running.")
+    exit(1)
+
+try:
+    ser.set_buffer_size(rx_size=1 << 20, tx_size=4096)
+except AttributeError:
+    pass
+
+ser.reset_input_buffer()
+print(f"Connected to {PORT}! Press 'q' to quit, 'f' to toggle fullscreen.\n")
+
+cv2.namedWindow(WINDOW_NAME, cv2.WINDOW_NORMAL)
+
+def show_status(msg, submsg=""):
     canvas = np.zeros((240, 320, 3), dtype=np.uint8)
     cv2.putText(canvas, msg, (15, 110), cv2.FONT_HERSHEY_SIMPLEX, 0.55, (0, 165, 255), 2)
-    if sub:
-        cv2.putText(canvas, sub, (15, 145), cv2.FONT_HERSHEY_SIMPLEX, 0.45, (200, 200, 200), 1)
-    cv2.imshow(WINDOW, canvas)
+    if submsg:
+        cv2.putText(canvas, submsg, (15, 145), cv2.FONT_HERSHEY_SIMPLEX, 0.45, (200, 200, 200), 1)
+    cv2.imshow(WINDOW_NAME, canvas)
+    cv2.waitKey(1)
 
+show_status("Waiting for ESP32 camera stream...", f"Port: {PORT} @ {BAUD}")
 
-def open_port():
-    ser = serial.Serial()
-    ser.port = PORT
-    ser.baudrate = BAUD
-    ser.timeout = 0.5
-    ser.dtr = DTR
-    ser.rts = False
-    ser.open()
-    try:
-        ser.set_buffer_size(rx_size=1 << 20, tx_size=4096)
-    except Exception:
-        pass
-    ser.reset_input_buffer()
-    return ser
-
-
-def read_exact(ser, n):
+def read_exact(ser_obj, n):
     data = bytearray()
     while len(data) < n:
-        chunk = ser.read(n - len(data))
+        chunk = ser_obj.read(n - len(data))
         if not chunk:
             break
         data.extend(chunk)
     return bytes(data)
 
+fps = 0.0
+frame_count = 0
+start_time = time.time()
+fullscreen = False
+sliding_hdr = bytearray()
 
-def stream(ser):
-    """Yield JPEG bytes per frame, or None if nothing arrives. Raises on port errors."""
-    hdr = bytearray()
+try:
     while True:
-        while len(hdr) < 4:
-            b = ser.read(4 - len(hdr))
+        # Read header bytes
+        while len(sliding_hdr) < HEADER_SIZE:
+            b = ser.read(HEADER_SIZE - len(sliding_hdr))
             if not b:
                 break
-            hdr.extend(b)
-        if len(hdr) < 4:
-            yield None
-            continue
+            sliding_hdr.extend(b)
 
-        n = int.from_bytes(hdr, "little")
-        if n < MIN_FRAME or n > MAX_FRAME:
-            hdr.pop(0)          # resync one byte at a time
-            continue
-        hdr.clear()
-
-        jpg = read_exact(ser, n)
-        if len(jpg) < n:
-            continue
-        if jpg[:2] != b"\xff\xd8":
-            continue
-        yield jpg
-
-
-fps, count, t0 = 0.0, 0, time.time()
-fullscreen = False
-quit_now = False
-
-while not quit_now:
-    # ---- (re)connect ----
-    ser = None
-    try:
-        status("Connecting...", f"{PORT} @ {BAUD}")
-        cv2.waitKey(1)
-        ser = open_port()
-        print("Connected! Press 'q' to quit, 'f' for fullscreen.")
-    except (serial.SerialException, OSError) as e:
-        status(f"Cannot open {PORT}", "Close Serial Monitor / replug board")
-        print(f"Open failed: {e}")
-        for _ in range(20):                 # wait ~2 s, stay responsive to 'q'
-            if (cv2.waitKey(100) & 0xFF) == ord("q"):
-                quit_now = True
-                break
-        continue
-
-    # ---- main loop ----
-    try:
-        for jpg in stream(ser):
-            if jpg is None:
-                status("0 bytes coming from ESP32!", "Check port / USB CDC / press RST")
-            else:
-                frame = cv2.imdecode(np.frombuffer(jpg, np.uint8), cv2.IMREAD_COLOR)
-                if frame is not None:
-                    try:
-                        result = model.predict(source=frame, imgsz=IMG_SIZE, verbose=False)[0]
-                        shown = result.plot()
-                    except Exception as e:
-                        print(f"Inference error: {e}")
-                        shown = frame
-
-                    count += 1
-                    if time.time() - t0 >= 0.5:
-                        fps = count / (time.time() - t0)
-                        count, t0 = 0, time.time()
-                    cv2.putText(shown, f"FPS: {fps:.1f}", (10, 25),
-                                cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 255, 0), 2)
-                    cv2.imshow(WINDOW, shown)
-
+        if len(sliding_hdr) < HEADER_SIZE:
+            show_status("Waiting for stream...", "Tap RST on ESP32 if not streaming")
             key = cv2.waitKey(1) & 0xFF
             if key == ord("q"):
-                quit_now = True
                 break
-            if key == ord("f"):
-                fullscreen = not fullscreen
-                cv2.setWindowProperty(
-                    WINDOW, cv2.WND_PROP_FULLSCREEN,
-                    cv2.WINDOW_FULLSCREEN if fullscreen else cv2.WINDOW_NORMAL)
-    except KeyboardInterrupt:
-        quit_now = True
-    except (serial.SerialException, OSError) as e:
-        print(f"Serial lost ({e}). Reconnecting...")
-        status("Connection lost", "Reconnecting...")
-        cv2.waitKey(1)
-        time.sleep(1.0)
-    finally:
-        try:
-            if ser is not None:
-                ser.close()
-        except Exception:
-            pass
+            continue
 
-cv2.destroyAllWindows()
+        frame_len = int.from_bytes(sliding_hdr[0:4], "little")
+
+        # Sanity check JPEG frame size (QVGA is typically 2,000 to 35,000 bytes)
+        if frame_len <= 1000 or frame_len > 45000:
+            # Resync sliding window by 1 byte
+            sliding_hdr.pop(0)
+            cv2.waitKey(1)
+            continue
+
+        dist_mm = int.from_bytes(sliding_hdr[4:6], "little") if HEADER_SIZE == 6 else None
+        sliding_hdr.clear()
+
+        jpg_data = read_exact(ser, frame_len)
+        if len(jpg_data) < frame_len:
+            continue
+
+        # Check JPEG SOI (0xFFD8)
+        if len(jpg_data) < 2 or jpg_data[0] != 0xFF or jpg_data[1] != 0xD8:
+            continue
+
+        nparr = np.frombuffer(jpg_data, np.uint8)
+        frame = cv2.imdecode(nparr, cv2.IMREAD_COLOR)
+
+        if frame is not None:
+            results = model.predict(source=frame, imgsz=IMG_SIZE, verbose=False)
+            annotated = results[0].plot()
+
+            frame_count += 1
+            elapsed = time.time() - start_time
+            if elapsed >= 0.25:
+                fps = frame_count / elapsed
+                frame_count = 0
+                start_time = time.time()
+
+            cv2.putText(annotated, f"FPS: {fps:.1f}", (10, 25),
+                        cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 255, 0), 2)
+
+            if dist_mm is not None:
+                cv2.putText(annotated, f"Dist: {dist_mm} mm", (10, 50),
+                            cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 255, 255), 2)
+
+            cv2.imshow(WINDOW_NAME, annotated)
+
+        key = cv2.waitKey(1) & 0xFF
+        if key == ord("q"):
+            break
+        elif key == ord("f"):
+            fullscreen = not fullscreen
+            cv2.setWindowProperty(WINDOW_NAME, cv2.WND_PROP_FULLSCREEN,
+                                 cv2.WINDOW_FULLSCREEN if fullscreen else cv2.WINDOW_NORMAL)
+
+except KeyboardInterrupt:
+    pass
+finally:
+    try:
+        ser.close()
+    except Exception:
+        pass
+    cv2.destroyAllWindows()
+    print("Stream closed.")
