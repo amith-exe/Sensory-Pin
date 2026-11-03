@@ -1,3 +1,19 @@
+"""
+=============================================================================
+SENSORY-PIN: REAL-TIME YOLOv8 NANO DETECTION & DISTANCE HUD
+=============================================================================
+Architecture:
+  - Connects to ESP32-S3 over USB Serial at 921600 baud.
+  - Auto-detects whether the board is running:
+      A. Single-Core Camera Stream (4-byte header: length only)
+      B. Dual-Core Camera + LiDAR (6-byte header: length + obstacle distance)
+  - Runs lightweight YOLOv8 Nano (yolov8n.pt) at 320x240 (~16ms on CPU).
+  - Displays bounding boxes, confidence, class names, and FPS.
+  - In Dual Mode: Overlays live color-coded LiDAR obstacle distance (mm / cm)
+    in the top HUD and directly below the primary detected object box.
+=============================================================================
+"""
+
 import time
 import cv2
 import numpy as np

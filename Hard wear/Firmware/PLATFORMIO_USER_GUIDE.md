@@ -53,8 +53,11 @@ The `platformio.ini` file located at `Hard wear/Firmware/platformio.ini` contain
 
 ```ini
 [platformio]
-; Points PlatformIO to your sketch directory instead of the default 'src' folder
-src_dir = v1_test_wired
+; Choose which sketch to build:
+; Option 1 (Dual-Core: Camera + VL53L5CX LiDAR):  src_dir = dual_camera_lidar
+; Option 2 (Single-Core: Camera only):             src_dir = camera_stream
+; Option 3 (Standalone ToF Radar):                 src_dir = v1_test_wired
+src_dir = dual_camera_lidar
 
 [env:freenove_n16r8]
 platform = espressif32
@@ -79,11 +82,11 @@ build_flags =
     -D ARDUINO_USB_MODE=0
     -D ARDUINO_USB_CDC_ON_BOOT=1
 
-monitor_speed = 115200
-upload_speed = 460800
+monitor_speed = 921600
+upload_speed = 921600
 
 lib_deps =
-    sparkfun/SparkFun VL53L5CX Arduino Library
+    sparkfun/SparkFun VL53L5CX Arduino Library @ ^1.0.3
 ```
 
 ### Why these settings are critical:

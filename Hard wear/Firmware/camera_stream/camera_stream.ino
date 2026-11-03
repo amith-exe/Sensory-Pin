@@ -1,3 +1,37 @@
+/*
+  =============================================================================
+  SENSORY-PIN: SINGLE-CORE CAMERA STREAMER (CAMERA ONLY)
+  =============================================================================
+  File:         camera_stream.ino
+  Board:        Freenove ESP32-S3 WROOM (16MB Flash / 8MB Octal PSRAM)
+  Sensor:       OmniVision OV2640 Camera Module (GPIOs 4-18)
+  Baud Rate:    921600 baud (high-throughput serial for 30+ FPS)
+  
+  WHAT THIS CODE DOES:
+  --------------------
+  1. Initializes the OV2640 camera in QVGA resolution (320x240 pixels)
+     stored in the high-speed 8MB PSRAM with double-buffering.
+  2. Runs exclusively on Core 1 in a dedicated loop, capturing raw JPEG frames.
+  3. Sends frames over USB Serial using a lightweight 4-byte header:
+       [4 Bytes: Little-Endian Frame Length in Bytes] + [Raw JPEG Image Data]
+  4. Stream is consumed by PC Python listener (PC-test/yolo8-code.py)
+     which decodes the JPEG, runs YOLOv8 Nano object detection, and renders
+     bounding boxes with real-time frame rates (~30+ FPS).
+
+  WHEN TO USE THIS CODE:
+  ----------------------
+  - Use when testing or running the camera alone (without the ToF LiDAR).
+  - Maximizes camera frame rate by dedicating 100% of ESP32 CPU cycles to
+    frame capture and DMA transmission.
+
+  HOW TO ACTIVATE IN PLATFORMIO:
+  -----------------------------
+  In platformio.ini:
+      [platformio]
+      src_dir = camera_stream
+  =============================================================================
+*/
+
 #include "esp_camera.h"
 #include "esp_err.h"
 

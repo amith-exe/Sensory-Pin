@@ -1,13 +1,51 @@
 /*
   =============================================================================
-  Sensory-Pin: Dual-Core Camera Streamer + VL53L5CX LiDAR / ToF Distance
-  Hardware: Freenove ESP32-S3 WROOM (OV2640 + VL53L5CX on GPIO 21 & 47)
-  Architecture:
-    - Core 0: Reads VL53L5CX ToF sensor matrix and updates closest distance
-    - Core 1: Captures OV2640 camera frames and streams over Serial
-  Protocol: [4-byte length][2-byte distance in mm][raw JPEG bytes]
-  Header size in Python listener: HEADER_SIZE = 6
-  Baud Rate: 460800 baud
+  SENSORY-PIN: DUAL-CORE CAMERA STREAMER + VL53L5CX LiDAR / ToF DISTANCE
+  =============================================================================
+  File:         dual_camera_lidar.ino
+  Board:        Freenove ESP32-S3 WROOM (16MB Flash / 8MB Octal PSRAM)
+  Sensors:      1. OmniVision OV2640 Camera Module (GPIOs 4-18)
+                2. SparkFun / ST VL53L5CX 8x8 Multizone ToF (SDA=21, SCL=47)
+  Baud Rate:    921600 baud (high-throughput synchronized dual stream)
+
+  WHAT THIS CODE DOES:
+  --------------------
+  Leverages the dual-core 240MHz architecture of the ESP32-S3 to run both
+  computer vision and spatial depth sensing simultaneously with zero lag:
+  
+  1. CORE 0 (Background LiDAR / ToF Worker):
+     - Pinned FreeRTOS task running on Core 0 with a dedicated 10KB stack.
+     - Continuously polls the VL53L5CX multizone 64-zone matrix at 15Hz.
+     - Filters valid targets and extracts the closest physical obstacle distance
+       in millimeters (30 mm to 3500 mm).
+     - Stores the latest value in a thread-safe volatile global variable.
+
+  2. CORE 1 (Camera Capture & DMA Streaming):
+     - Runs the main loop capturing 320x240 QVGA JPEG frames from OV2640.
+     - Packages each frame into a synchronized 6-byte header protocol:
+         [4 Bytes: JPEG Frame Length] + [2 Bytes: Closest Distance in mm] + [Raw JPEG Data]
+     - Transmits the packet over Native USB Serial at 921600 baud.
+
+  3. PC-SIDE VISUALIZATION (PC-test/yolo8-code.py):
+     - Automatically recognizes the 6-byte protocol.
+     - Runs YOLOv8 Nano object detection on the 320x240 image stream.
+     - Renders real-time bounding boxes with class labels.
+     - Overlays color-coded proximity HUD (Green > 1m, Yellow 0.5-1m, Red < 0.5m).
+     - Attaches exact physical distance (in cm) directly to the detected object box.
+
+  WHEN TO USE THIS CODE:
+  ----------------------
+  - Use for the full Sensory-Pin assistive wearable experience combining
+    visual recognition with true physical LiDAR depth sensing.
+
+  HOW TO ACTIVATE IN PLATFORMIO:
+  -----------------------------
+  In platformio.ini:
+      [platformio]
+      src_dir = dual_camera_lidar
+
+      lib_deps = 
+          sparkfun/SparkFun VL53L5CX Arduino Library @ ^1.0.3
   =============================================================================
 */
 
