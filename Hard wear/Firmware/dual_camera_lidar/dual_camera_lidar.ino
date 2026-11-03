@@ -110,6 +110,7 @@ bool initCamera() {
   config.pin_href     = HREF_GPIO_NUM;
   config.pin_sccb_sda = SIOD_GPIO_NUM;
   config.pin_sccb_scl = SIOC_GPIO_NUM;
+  config.sccb_i2c_port = 1; // Explicitly assign Camera SCCB to I2C Port 1 so Wire keeps Port 0
   config.pin_pwdn     = PWDN_GPIO_NUM;
   config.pin_reset    = RESET_GPIO_NUM;
 
@@ -142,23 +143,25 @@ bool initCamera() {
 // Background FreeRTOS task running on Core 0 for ToF ranging
 void tofBackgroundWorker(void *pvParameters) {
   while (true) {
-    if (g_tof_ready && tof_sensor.isDataReady() && tof_sensor.getRangingData(&tof_data)) {
-      int16_t min_d = 9999;
-      for (int i = 0; i < 64; i++) {
-        int16_t d = tof_data.distance_mm[i];
-        uint8_t stat = tof_data.target_status[i];
-        // 5 = Valid target, 6 = Wrap target, 9 = Valid high ambient, 0 = OK
-        if ((stat == 5 || stat == 6 || stat == 9 || stat == 0) && d > 30 && d < 3500) {
-          if (d < min_d) min_d = d;
+    if (g_tof_ready && tof_sensor.isDataReady()) {
+      if (tof_sensor.getRangingData(&tof_data)) {
+        int16_t min_d = 9999;
+        for (int i = 0; i < 64; i++) {
+          int16_t d = tof_data.distance_mm[i];
+          uint8_t stat = tof_data.target_status[i];
+          // 5 = Valid target, 6 = Wrap target, 9 = Valid high ambient, 0 = OK
+          if ((stat == 5 || stat == 6 || stat == 9 || stat == 0) && d > 30 && d < 3500) {
+            if (d < min_d) min_d = d;
+          }
+        }
+        if (min_d < 3500) {
+          g_closest_dist_mm = (uint16_t)min_d;
+        } else {
+          g_closest_dist_mm = 0;
         }
       }
-      if (min_d < 3500) {
-        g_closest_dist_mm = (uint16_t)min_d;
-      } else {
-        g_closest_dist_mm = 0;
-      }
     }
-    vTaskDelay(pdMS_TO_TICKS(15)); // ~66Hz poll
+    vTaskDelay(pdMS_TO_TICKS(10)); // 10ms poll
   }
 }
 
@@ -173,25 +176,25 @@ void setup() {
   }
   delay(200);
 
-  // 1. Initialize ToF I2C bus cleanly
-  Wire.begin(I2C_SDA_PIN, I2C_SCL_PIN);
-  Wire.setClock(400000);
-  delay(300);
-
-  // 2. Initialize VL53L5CX sensor
-  if (tof_sensor.begin()) {
-    tof_sensor.setResolution(8 * 8);
-    tof_sensor.setRangingFrequency(15);
-    tof_sensor.startRanging();
-    g_tof_ready = true;
-  }
-
-  // 3. Initialize OV2640 camera
+  // 1. Initialize OV2640 camera FIRST on I2C Port 1
   if (!initCamera()) {
     while (true) {
       digitalWrite(STATUS_LED_PIN, HIGH); delay(150);
       digitalWrite(STATUS_LED_PIN, LOW);  delay(150);
     }
+  }
+
+  // 2. Initialize ToF Wire on I2C Port 0 (GPIO 21 & 47)
+  Wire.begin(I2C_SDA_PIN, I2C_SCL_PIN);
+  Wire.setClock(400000);
+  delay(150);
+
+  // 3. Initialize VL53L5CX sensor on Wire
+  if (tof_sensor.begin()) {
+    tof_sensor.setResolution(8 * 8);
+    tof_sensor.setRangingFrequency(15);
+    tof_sensor.startRanging();
+    g_tof_ready = true;
   }
 
   // 4. Launch ToF background worker on Core 0
