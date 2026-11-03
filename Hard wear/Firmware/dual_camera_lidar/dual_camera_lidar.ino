@@ -94,6 +94,7 @@ bool initCamera() {
   if (s != NULL) {
     s->set_whitebal(s, 1);
     s->set_exposure_ctrl(s, 1);
+    s->set_aec2(s, 1);
     s->set_gain_ctrl(s, 1);
   }
   return true;
@@ -176,8 +177,6 @@ void setup() {
 void loop() {
   camera_fb_t *fb = esp_camera_fb_get();
   if (!fb) {
-    digitalWrite(STATUS_LED_PIN, HIGH); delay(300);
-    digitalWrite(STATUS_LED_PIN, LOW);  delay(300);
     return;
   }
 
@@ -190,9 +189,5 @@ void loop() {
   Serial.write(fb->buf, fb->len);
 
   esp_camera_fb_return(fb);
-
-  static bool led = false;
-  led = !led;
-  digitalWrite(STATUS_LED_PIN, led);
 }
 

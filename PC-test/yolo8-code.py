@@ -159,8 +159,20 @@ try:
                     cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 255, 0), 2)
 
         if dist_mm is not None and dist_mm > 0:
-            cv2.putText(annotated, f"Dist: {dist_mm} mm", (10, 50),
-                        cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 255, 255), 2)
+            # Color code: Red (<50cm), Yellow (50cm-100cm), Green (>100cm)
+            color = (0, 0, 255) if dist_mm < 500 else ((0, 255, 255) if dist_mm < 1000 else (0, 255, 0))
+            dist_text = f"LiDAR: {dist_mm} mm ({dist_mm/10:.1f} cm)"
+            cv2.putText(annotated, dist_text, (10, 52),
+                        cv2.FONT_HERSHEY_SIMPLEX, 0.65, color, 2)
+
+            # Also tag the largest foreground detected object box
+            boxes = results[0].boxes
+            if len(boxes) > 0:
+                largest_box = max(boxes, key=lambda b: (b.xyxy[0][2] - b.xyxy[0][0]) * (b.xyxy[0][3] - b.xyxy[0][1]))
+                x1, y1, x2, y2 = map(int, largest_box.xyxy[0])
+                lbl_pos = (max(x1, 10), min(y2 + 18, 235))
+                cv2.putText(annotated, f"Dist: {dist_mm/10:.1f}cm", lbl_pos,
+                            cv2.FONT_HERSHEY_SIMPLEX, 0.55, color, 2)
 
         cv2.imshow(WINDOW_NAME, annotated)
 
