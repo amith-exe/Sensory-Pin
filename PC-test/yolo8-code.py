@@ -37,7 +37,7 @@ def auto_detect_port():
             return p.device
     if ports:
         return ports[0].device
-    return "COM9"
+    return "COM7"
 
 PORT = auto_detect_port()
 
