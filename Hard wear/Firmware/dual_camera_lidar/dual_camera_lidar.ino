@@ -86,6 +86,7 @@ VL53L5CX_ResultsData tof_data;
 
 // Shared distance variable (in mm) between Core 0 and Core 1
 volatile uint16_t g_closest_dist_mm = 0;
+bool g_tof_ready = false;
 
 bool initCamera() {
   camera_config_t config;
@@ -140,57 +141,52 @@ bool initCamera() {
 
 // Background FreeRTOS task running on Core 0 for ToF ranging
 void tofBackgroundWorker(void *pvParameters) {
-  Wire.begin(I2C_SDA_PIN, I2C_SCL_PIN);
-  Wire.setClock(400000);
-
-  if (tof_sensor.begin()) {
-    tof_sensor.setResolution(8 * 8);
-    tof_sensor.setRangingFrequency(15);
-    tof_sensor.startRanging();
-
-    while (true) {
-      if (tof_sensor.isDataReady() && tof_sensor.getRangingData(&tof_data)) {
-        int16_t min_d = 9999;
-        for (int i = 0; i < 64; i++) {
-          int16_t d = tof_data.distance_mm[i];
-          uint8_t stat = tof_data.target_status[i];
-          if ((stat == 5 || stat == 6 || stat == 9 || stat == 0) && d > 30 && d < 3500) {
-            if (d < min_d) min_d = d;
-          }
-        }
-        if (min_d < 3500) {
-          g_closest_dist_mm = (uint16_t)min_d;
-        } else {
-          g_closest_dist_mm = 0;
+  while (true) {
+    if (g_tof_ready && tof_sensor.isDataReady() && tof_sensor.getRangingData(&tof_data)) {
+      int16_t min_d = 9999;
+      for (int i = 0; i < 64; i++) {
+        int16_t d = tof_data.distance_mm[i];
+        uint8_t stat = tof_data.target_status[i];
+        // 5 = Valid target, 6 = Wrap target, 9 = Valid high ambient, 0 = OK
+        if ((stat == 5 || stat == 6 || stat == 9 || stat == 0) && d > 30 && d < 3500) {
+          if (d < min_d) min_d = d;
         }
       }
-      vTaskDelay(pdMS_TO_TICKS(20)); // ~50Hz poll
+      if (min_d < 3500) {
+        g_closest_dist_mm = (uint16_t)min_d;
+      } else {
+        g_closest_dist_mm = 0;
+      }
     }
-  } else {
-    // If ToF is not connected, set distance to 0
-    while (true) {
-      g_closest_dist_mm = 0;
-      vTaskDelay(pdMS_TO_TICKS(1000));
-    }
+    vTaskDelay(pdMS_TO_TICKS(15)); // ~66Hz poll
   }
 }
 
 void setup() {
   pinMode(STATUS_LED_PIN, OUTPUT);
-
-  // 5 boot blinks
-  for (int i = 0; i < 5; i++) {
-    digitalWrite(STATUS_LED_PIN, HIGH); delay(100);
-    digitalWrite(STATUS_LED_PIN, LOW);  delay(100);
-  }
+  digitalWrite(STATUS_LED_PIN, LOW);
 
   Serial.begin(SERIAL_BAUD);
   uint32_t wait_start = millis();
-  while (!Serial && (millis() - wait_start < 2500)) {
+  while (!Serial && (millis() - wait_start < 2000)) {
     delay(10);
   }
+  delay(200);
+
+  // 1. Initialize ToF I2C bus cleanly
+  Wire.begin(I2C_SDA_PIN, I2C_SCL_PIN);
+  Wire.setClock(400000);
   delay(300);
 
+  // 2. Initialize VL53L5CX sensor
+  if (tof_sensor.begin()) {
+    tof_sensor.setResolution(8 * 8);
+    tof_sensor.setRangingFrequency(15);
+    tof_sensor.startRanging();
+    g_tof_ready = true;
+  }
+
+  // 3. Initialize OV2640 camera
   if (!initCamera()) {
     while (true) {
       digitalWrite(STATUS_LED_PIN, HIGH); delay(150);
@@ -198,16 +194,18 @@ void setup() {
     }
   }
 
-  // Launch ToF sensor task pinned to Core 0 (leaving Core 1 for camera streaming)
-  xTaskCreatePinnedToCore(
-    tofBackgroundWorker,
-    "ToF_Worker",
-    10240,
-    NULL,
-    1,
-    NULL,
-    0
-  );
+  // 4. Launch ToF background worker on Core 0
+  if (g_tof_ready) {
+    xTaskCreatePinnedToCore(
+      tofBackgroundWorker,
+      "ToF_Worker",
+      8192,
+      NULL,
+      1,
+      NULL,
+      0
+    );
+  }
 
   digitalWrite(STATUS_LED_PIN, HIGH);
 }
