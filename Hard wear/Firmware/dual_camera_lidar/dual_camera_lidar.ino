@@ -41,7 +41,7 @@
 #define I2C_SDA_PIN       21
 #define I2C_SCL_PIN       47
 #define STATUS_LED_PIN     2
-#define SERIAL_BAUD   460800
+#define SERIAL_BAUD   921600
 
 SparkFun_VL53L5CX tof_sensor;
 VL53L5CX_ResultsData tof_data;

@@ -22,7 +22,7 @@
 #define PCLK_GPIO_NUM     13
 
 #define STATUS_LED_PIN     2
-#define SERIAL_BAUD   460800
+#define SERIAL_BAUD   921600
 
 esp_err_t initCamera(uint32_t xclk_hz) {
   camera_config_t config;
@@ -115,18 +115,17 @@ void setup() {
   if (s != NULL) {
     s->set_whitebal(s, 1);
     s->set_exposure_ctrl(s, 1);
+    s->set_aec2(s, 1);
     s->set_gain_ctrl(s, 1);
   }
 
-  Serial.println("[SUCCESS] Camera initialized! Streaming frames...");
+  Serial.println("[SUCCESS] Camera initialized! Streaming frames at 921600 baud...");
   digitalWrite(STATUS_LED_PIN, HIGH);
 }
 
 void loop() {
   camera_fb_t *fb = esp_camera_fb_get();
   if (!fb) {
-    digitalWrite(STATUS_LED_PIN, HIGH); delay(200);
-    digitalWrite(STATUS_LED_PIN, LOW);  delay(200);
     return;
   }
 
@@ -135,8 +134,4 @@ void loop() {
   Serial.write(fb->buf, fb->len);
 
   esp_camera_fb_return(fb);
-
-  static bool led = false;
-  led = !led;
-  digitalWrite(STATUS_LED_PIN, led);
 }
