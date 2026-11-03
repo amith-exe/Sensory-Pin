@@ -192,8 +192,13 @@ void setup() {
   Wire.setClock(400000);
   delay(150);
 
-  // 3. Initialize VL53L5CX sensor on Wire
-  if (tof_sensor.begin()) {
+  // 3. Initialize VL53L5CX sensor on Wire (with retry)
+  int retry = 0;
+  while (!tof_sensor.begin() && retry < 3) {
+    retry++;
+    delay(300);
+  }
+  if (retry < 3) {
     tof_sensor.setResolution(8 * 8);
     tof_sensor.setRangingFrequency(15);
     tof_sensor.startRanging();
