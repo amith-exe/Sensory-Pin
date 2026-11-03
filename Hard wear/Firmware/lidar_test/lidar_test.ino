@@ -38,8 +38,8 @@
 #define STATUS_LED_PIN     2
 #define SERIAL_BAUD   921600
 
-#define MIN_VALID_DIST_MM    30
-#define MAX_VALID_DIST_MM  3500
+#define MIN_VALID_DIST_MM    10     // Minimum detectable distance (1 cm, near-field limit)
+#define MAX_VALID_DIST_MM  3500     // Maximum detectable distance (3.5 meters)
 
 SparkFun_VL53L5CX tof_sensor;
 VL53L5CX_ResultsData measurementData;
@@ -70,8 +70,10 @@ LidarPacket packet;
 
 inline bool isValidTarget(int16_t dist, uint8_t status) {
   if (dist < MIN_VALID_DIST_MM || dist > MAX_VALID_DIST_MM) return false;
-  // Status: 5 = Range Valid, 6 = Wrap target, 9 = Valid with high ambient light, 0 = OK
-  return (status == 5 || status == 6 || status == 9 || status == 0);
+  // Status: 5 = Range Valid, 6 = Wrap target, 9 = Valid high ambient, 0 = OK,
+  // 4 = Pulse consistency, 10 = Valid low signal, 12 = Near-field consistency, 13 = Blur target
+  return (status == 5 || status == 6 || status == 9 || status == 0 ||
+          status == 4 || status == 10 || status == 12 || status == 13);
 }
 
 inline int getZoneIndex(int col, int row) {
@@ -192,7 +194,8 @@ void printAsciiReport() {
 
   if (packet.closest_mm > 0) {
     const char* alert_level = "CLEAR";
-    if (packet.closest_mm < 500)       alert_level = ">>> DANGER: < 50 cm <<<";
+    if (packet.closest_mm < 30)        alert_level = ">>> CRITICAL: TOO CLOSE (< 3 cm) <<<";
+    else if (packet.closest_mm < 500)  alert_level = ">>> DANGER: < 50 cm <<<";
     else if (packet.closest_mm < 1000) alert_level = "** CAUTION: 50-100 cm **";
     else                               alert_level = "SAFE: > 100 cm";
 
@@ -210,7 +213,7 @@ void printAsciiReport() {
                 g_max_observed_mm / 10.0f, g_max_observed_mm);
 
   Serial.println("--------------------------------------------------------------------------------");
-  Serial.println("  8x8 DISTANCE MATRIX (values in centimeters, [XX] = closest target):");
+  Serial.println("  8x8 DISTANCE MATRIX (values in centimeters, [<3] = near limit, [XX] = closest):");
   Serial.println("  +----+----+----+----+----+----+----+----+");
 
   int closest_r = (int)roundf(packet.centroid_row);
@@ -224,11 +227,15 @@ void printAsciiReport() {
       uint8_t st = packet.statuses[idx];
 
       if (isValidTarget(d, st)) {
-        int cm = d / 10;
-        if (packet.closest_mm > 0 && r == closest_r && c == closest_c) {
-          Serial.printf("[%2d]", cm);
+        if (d < 30) {
+          Serial.print("[<3]");
         } else {
-          Serial.printf(" %2d ", cm);
+          int cm = d / 10;
+          if (packet.closest_mm > 0 && r == closest_r && c == closest_c) {
+            Serial.printf("[%2d]", cm);
+          } else {
+            Serial.printf(" %2d ", cm);
+          }
         }
       } else {
         Serial.print(" -- ");

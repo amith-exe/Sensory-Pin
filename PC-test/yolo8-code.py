@@ -193,7 +193,11 @@ try:
 
         # Determine Proximity Alert Level
         # Green = Safe (>100cm), Yellow = Caution (50-100cm), Red = Close/Danger (<50cm)
-        if dist_mm > 0 and dist_mm < 500:
+        if 0 < dist_mm < 30:
+            status_text = "CRITICAL: TOO CLOSE (<3cm)!"
+            alert_color = (0, 0, 255)      # Red
+            dist_display = "< 3.0 cm (Near Limit)"
+        elif 30 <= dist_mm < 500:
             status_text = "DANGER: CLOSE OBSTACLE!"
             alert_color = (0, 0, 255)      # Red
             dist_display = f"{dist_mm/10:.1f} cm ({dist_mm} mm)"

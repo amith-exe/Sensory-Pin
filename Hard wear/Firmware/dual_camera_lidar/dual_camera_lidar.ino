@@ -149,8 +149,11 @@ void tofBackgroundWorker(void *pvParameters) {
         for (int i = 0; i < 64; i++) {
           int16_t d = tof_data.distance_mm[i];
           uint8_t stat = tof_data.target_status[i];
-          // 5 = Valid target, 6 = Wrap target, 9 = Valid high ambient, 0 = OK
-          if ((stat == 5 || stat == 6 || stat == 9 || stat == 0) && d > 30 && d < 3500) {
+          // 5 = Valid target, 6 = Wrap target, 9 = Valid high ambient, 0 = OK,
+          // 4 = Pulse consistency, 10 = Low signal, 12 = Near-field consistency, 13 = Blur target
+          bool stat_ok = (stat == 5 || stat == 6 || stat == 9 || stat == 0 ||
+                          stat == 4 || stat == 10 || stat == 12 || stat == 13);
+          if (stat_ok && d >= 10 && d <= 3500) {
             if (d < min_d) min_d = d;
           }
         }

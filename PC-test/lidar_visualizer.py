@@ -77,14 +77,20 @@ def read_exact(ser_obj, n):
         data.extend(chunk)
     return bytes(data)
 
+VALID_STATUSES = (5, 6, 9, 0, 4, 10, 12, 13)
+
 def get_color_for_dist(dist_mm, stat):
     # Invalid or clear
-    if stat not in (5, 6, 9, 0) or dist_mm < 30 or dist_mm > 3500:
+    if stat not in VALID_STATUSES or dist_mm < 10 or dist_mm > 3500:
         return (40, 40, 40), (120, 120, 120)  # Dark Gray bg, light gray text
+
+    # Critical Near-Field (<3cm / 30mm) - Magenta Alert
+    if dist_mm < 30:
+        return (220, 20, 220), (255, 255, 255)
 
     # Red (<50cm), Yellow (50-100cm), Green (100-200cm), Blue (>200cm)
     if dist_mm < 500:
-        ratio = max(0.0, (dist_mm - 40) / 460.0)
+        ratio = max(0.0, (dist_mm - 30) / 470.0)
         bg = (0, int(ratio * 80), int(255 - ratio * 50))
         fg = (255, 255, 255)
     elif dist_mm < 1000:
@@ -190,9 +196,9 @@ try:
                 bg_col, fg_col = get_color_for_dist(d, st)
                 cv2.rectangle(canvas, (cx, cy), (cx + cell_size - 2, cy + cell_size - 2), bg_col, -1)
 
-                if st in (5, 6, 9, 0) and 30 <= d <= 3500:
+                if st in VALID_STATUSES and 10 <= d <= 3500:
                     valid_zones += 1
-                    txt = f"{d//10}"  # Distance in cm
+                    txt = "<3" if d < 30 else f"{d//10}"  # Show '<3' for <3cm near-field, or distance in cm
                     t_scale = 0.55 if len(txt) <= 2 else 0.45
                     (tw, th), _ = cv2.getTextSize(txt, cv2.FONT_HERSHEY_SIMPLEX, t_scale, 1)
                     tx = cx + (cell_size - tw) // 2
@@ -225,7 +231,10 @@ try:
         cv2.rectangle(canvas, (panel_x, 70), (760, 505), (50, 50, 50), 1)
 
         # Alert Status Badge
-        if closest_mm > 0 and closest_mm < 500:
+        if 0 < closest_mm < 30:
+            badge_text = "CRITICAL: TOO CLOSE (<3cm)"
+            badge_color = (220, 20, 220) # Bright Magenta
+        elif 30 <= closest_mm < 500:
             badge_text = "DANGER (<50cm)"
             badge_color = (0, 0, 255)
         elif closest_mm >= 500 and closest_mm < 1000:
@@ -239,19 +248,26 @@ try:
             badge_color = (255, 200, 0)
 
         cv2.rectangle(canvas, (panel_x + 10, 85), (panel_x + 270, 125), badge_color, -1)
-        (bw, bh), _ = cv2.getTextSize(badge_text, cv2.FONT_HERSHEY_SIMPLEX, 0.6, 2)
+        (bw, bh), _ = cv2.getTextSize(badge_text, cv2.FONT_HERSHEY_SIMPLEX, 0.55, 2)
         cv2.putText(canvas, badge_text, (panel_x + 10 + (260 - bw) // 2, 112),
-                    cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 0, 0), 2)
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.55, (255, 255, 255) if badge_color == (0, 0, 255) or badge_color == (220, 20, 220) else (0, 0, 0), 2)
 
         # Closest Obstacle Distance
         cv2.putText(canvas, "CLOSEST DISTANCE:", (panel_x + 15, 155),
                     cv2.FONT_HERSHEY_SIMPLEX, 0.45, (160, 160, 160), 1)
         if closest_mm > 0:
-            d_str = f"{closest_mm / 10.0:.1f} cm"
-            cv2.putText(canvas, d_str, (panel_x + 15, 195),
-                        cv2.FONT_HERSHEY_SIMPLEX, 1.1, badge_color, 2)
-            cv2.putText(canvas, f"({closest_mm} mm)", (panel_x + 155, 195),
-                        cv2.FONT_HERSHEY_SIMPLEX, 0.55, (180, 180, 180), 1)
+            if closest_mm < 30:
+                d_str = "< 3.0 cm"
+                cv2.putText(canvas, d_str, (panel_x + 15, 195),
+                            cv2.FONT_HERSHEY_SIMPLEX, 1.1, badge_color, 2)
+                cv2.putText(canvas, f"({closest_mm} mm - Near Limit)", (panel_x + 15, 215),
+                            cv2.FONT_HERSHEY_SIMPLEX, 0.45, (0, 200, 255), 1)
+            else:
+                d_str = f"{closest_mm / 10.0:.1f} cm"
+                cv2.putText(canvas, d_str, (panel_x + 15, 195),
+                            cv2.FONT_HERSHEY_SIMPLEX, 1.1, badge_color, 2)
+                cv2.putText(canvas, f"({closest_mm} mm)", (panel_x + 155, 195),
+                            cv2.FONT_HERSHEY_SIMPLEX, 0.55, (180, 180, 180), 1)
         else:
             cv2.putText(canvas, "Out of Range", (panel_x + 15, 195),
                         cv2.FONT_HERSHEY_SIMPLEX, 0.9, (120, 120, 120), 2)
