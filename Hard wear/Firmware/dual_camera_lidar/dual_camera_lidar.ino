@@ -51,6 +51,8 @@ volatile uint16_t g_closest_dist_mm = 0;
 
 bool initCamera() {
   camera_config_t config;
+  memset(&config, 0, sizeof(camera_config_t));
+
   config.ledc_channel = LEDC_CHANNEL_0;
   config.ledc_timer   = LEDC_TIMER_0;
 
@@ -76,12 +78,17 @@ bool initCamera() {
   config.pixel_format = PIXFORMAT_JPEG;
   config.frame_size   = FRAMESIZE_QVGA;     // 320x240 for 320 YOLO
   config.jpeg_quality = 12;
-  config.fb_location  = CAMERA_FB_IN_PSRAM; // Store in 8MB PSRAM
+  config.fb_location  = psramFound() ? CAMERA_FB_IN_PSRAM : CAMERA_FB_IN_DRAM;
   config.grab_mode    = CAMERA_GRAB_LATEST;
   config.fb_count     = 2;
 
   esp_err_t err = esp_camera_init(&config);
-  if (err != ESP_OK) return false;
+  if (err != ESP_OK) {
+    // Retry with 10MHz XCLK
+    config.xclk_freq_hz = 10000000;
+    err = esp_camera_init(&config);
+    if (err != ESP_OK) return false;
+  }
 
   sensor_t *s = esp_camera_sensor_get();
   if (s != NULL) {
@@ -156,7 +163,7 @@ void setup() {
   xTaskCreatePinnedToCore(
     tofBackgroundWorker,
     "ToF_Worker",
-    4096,
+    10240,
     NULL,
     1,
     NULL,

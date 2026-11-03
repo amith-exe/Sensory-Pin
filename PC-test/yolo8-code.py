@@ -8,9 +8,8 @@ from ultralytics import YOLO
 # ---- Configuration ----
 BAUD = 460800
 IMG_SIZE = 320
-HEADER_SIZE = 4   # 4 for Camera-only, 6 for Dual Camera + ToF distance
-MODEL_NAME = "yolov8n.pt"
-WINDOW_NAME = "ESP32-S3 YOLOv8 Object Detection"
+MODEL_NAME = "yolov8n.pt"  # Lightweight nano model
+WINDOW_NAME = "Sensory-Pin: ESP32-S3 YOLOv8 Object Detection"
 
 def auto_detect_port():
     """Auto-detects active ESP32 / USB Serial COM port."""
@@ -33,7 +32,7 @@ ser = serial.Serial()
 ser.port = PORT
 ser.baudrate = BAUD
 ser.timeout = 0.5
-ser.dtr = False
+ser.dtr = True   # REQUIRED for ESP32-S3 Native USB (OTG) to stream
 ser.rts = False
 
 try:
@@ -80,14 +79,14 @@ sliding_hdr = bytearray()
 
 try:
     while True:
-        # Read header bytes
-        while len(sliding_hdr) < HEADER_SIZE:
-            b = ser.read(HEADER_SIZE - len(sliding_hdr))
+        # Read at least 6 bytes to inspect header format
+        while len(sliding_hdr) < 6:
+            b = ser.read(6 - len(sliding_hdr))
             if not b:
                 break
             sliding_hdr.extend(b)
 
-        if len(sliding_hdr) < HEADER_SIZE:
+        if len(sliding_hdr) < 6:
             show_status("Waiting for stream...", "Tap RST on ESP32 if not streaming")
             key = cv2.waitKey(1) & 0xFF
             if key == ord("q"):
@@ -96,23 +95,36 @@ try:
 
         frame_len = int.from_bytes(sliding_hdr[0:4], "little")
 
-        # Sanity check JPEG frame size (QVGA is typically 2,000 to 35,000 bytes)
-        if frame_len <= 1000 or frame_len > 45000:
-            # Resync sliding window by 1 byte
+        # Sanity check frame size (QVGA is typically 2,000 to 35,000 bytes)
+        if frame_len < 800 or frame_len > 45000:
             sliding_hdr.pop(0)
             cv2.waitKey(1)
             continue
 
-        dist_mm = int.from_bytes(sliding_hdr[4:6], "little") if HEADER_SIZE == 6 else None
-        sliding_hdr.clear()
-
-        jpg_data = read_exact(ser, frame_len)
-        if len(jpg_data) < frame_len:
-            continue
-
-        # Check JPEG SOI (0xFFD8)
-        if len(jpg_data) < 2 or jpg_data[0] != 0xFF or jpg_data[1] != 0xD8:
-            continue
+        # Check if 4-byte header (Camera-only): bytes 4 & 5 are 0xFF, 0xD8
+        if sliding_hdr[4] == 0xFF and sliding_hdr[5] == 0xD8:
+            dist_mm = None
+            soi_bytes = bytes(sliding_hdr[4:6])
+            sliding_hdr.clear()
+            rest = read_exact(ser, frame_len - 2)
+            if len(rest) < (frame_len - 2):
+                continue
+            jpg_data = soi_bytes + rest
+        else:
+            # Check if 6-byte header (Dual Camera + ToF distance):
+            # Read next 2 bytes to check for JPEG SOI (0xFF, 0xD8)
+            extra = ser.read(2)
+            if len(extra) == 2 and extra[0] == 0xFF and extra[1] == 0xD8:
+                dist_mm = int.from_bytes(sliding_hdr[4:6], "little")
+                soi_bytes = extra
+                sliding_hdr.clear()
+                rest = read_exact(ser, frame_len - 2)
+                if len(rest) < (frame_len - 2):
+                    continue
+                jpg_data = soi_bytes + rest
+            else:
+                sliding_hdr.pop(0)
+                continue
 
         nparr = np.frombuffer(jpg_data, np.uint8)
         frame = cv2.imdecode(nparr, cv2.IMREAD_COLOR)

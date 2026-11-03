@@ -1,13 +1,5 @@
-/*
-  =============================================================================
-  Sensory-Pin: ESP32-S3 Camera Streamer for PC YOLO Object Detection
-  Hardware: Freenove ESP32-S3 WROOM (OV2640 Camera attached)
-  Protocol: [4-byte uint32 little-endian length][raw JPEG bytes]
-  Baud Rate: 460800 baud (matches Python listener)
-  =============================================================================
-*/
-
 #include "esp_camera.h"
+#include "esp_err.h"
 
 // ==========================================
 // Freenove ESP32-S3 WROOM Camera Pinout
@@ -29,18 +21,17 @@
 #define HREF_GPIO_NUM      7
 #define PCLK_GPIO_NUM     13
 
-// ==========================================
-// Board & Communication Settings
-// ==========================================
-#define STATUS_LED_PIN     2       // Onboard blue status LED
-#define SERIAL_BAUD   460800       // Must match BAUD in yolo8-code.py
+#define STATUS_LED_PIN     2
+#define SERIAL_BAUD   460800
 
-bool initCamera() {
+esp_err_t initCamera(uint32_t xclk_hz) {
   camera_config_t config;
+  memset(&config, 0, sizeof(camera_config_t));
+
   config.ledc_channel = LEDC_CHANNEL_0;
   config.ledc_timer   = LEDC_TIMER_0;
 
-  // Parallel 8-bit camera data pins
+  // 8-bit camera data pins
   config.pin_d0 = Y2_GPIO_NUM;
   config.pin_d1 = Y3_GPIO_NUM;
   config.pin_d2 = Y4_GPIO_NUM;
@@ -50,7 +41,7 @@ bool initCamera() {
   config.pin_d6 = Y8_GPIO_NUM;
   config.pin_d7 = Y9_GPIO_NUM;
 
-  // Control and clock pins
+  // Clock & Sync pins
   config.pin_xclk     = XCLK_GPIO_NUM;
   config.pin_pclk     = PCLK_GPIO_NUM;
   config.pin_vsync    = VSYNC_GPIO_NUM;
@@ -60,39 +51,26 @@ bool initCamera() {
   config.pin_pwdn     = PWDN_GPIO_NUM;
   config.pin_reset    = RESET_GPIO_NUM;
 
-  // 20MHz XCLK for stable high-speed transfer
-  config.xclk_freq_hz = 20000000;
+  config.xclk_freq_hz = xclk_hz;
   config.pixel_format = PIXFORMAT_JPEG;
-  
-  // Resolution: QVGA (320x240) - Matches YOLO 320 input size for max FPS
-  config.frame_size   = FRAMESIZE_QVGA;
-  config.jpeg_quality = 12;             // 10-15 is optimal balance of quality and frame rate
-  config.fb_location  = CAMERA_FB_IN_PSRAM; // Store framebuffers in 8MB PSRAM
-  config.grab_mode    = CAMERA_GRAB_LATEST;
-  config.fb_count     = 2;              // Double buffering for smooth streaming
+  config.frame_size   = FRAMESIZE_QVGA;     // 320x240
+  config.jpeg_quality = 12;
 
-  // Initialize camera driver
+  if (psramFound()) {
+    config.fb_location = CAMERA_FB_IN_PSRAM;
+    config.fb_count    = 2;
+    config.grab_mode   = CAMERA_GRAB_LATEST;
+  } else {
+    config.fb_location = CAMERA_FB_IN_DRAM;
+    config.fb_count    = 1;
+    config.grab_mode   = CAMERA_GRAB_WHEN_EMPTY;
+    config.jpeg_quality = 15;
+  }
+
   esp_err_t err = esp_camera_init(&config);
-  if (err != ESP_OK) {
-    return false;
-  }
-
-  // Adjust sensor settings for best image clarity
-  sensor_t *s = esp_camera_sensor_get();
-  if (s != NULL) {
-    s->set_whitebal(s, 1);       // Auto white balance
-    s->set_exposure_ctrl(s, 1);  // Auto exposure
-    s->set_aec2(s, 1);           // Automatic exposure correction
-    s->set_gain_ctrl(s, 1);      // Auto gain
-    s->set_lenc(s, 1);           // Lens correction
-    s->set_bpc(s, 1);            // Black pixel correction
-    s->set_wpc(s, 1);            // White pixel correction
-  }
-
-  return true;
+  return err;
 }
 
-// Rapid blinking on camera initialization failure
 void blinkError() {
   while (true) {
     digitalWrite(STATUS_LED_PIN, HIGH);
@@ -104,55 +82,61 @@ void blinkError() {
 
 void setup() {
   pinMode(STATUS_LED_PIN, OUTPUT);
+  digitalWrite(STATUS_LED_PIN, LOW);
 
-  // 5 boot blinks indicating microcontroller started
-  for (int i = 0; i < 5; i++) {
-    digitalWrite(STATUS_LED_PIN, HIGH);
-    delay(100);
-    digitalWrite(STATUS_LED_PIN, LOW);
-    delay(100);
-  }
-
-  // Start USB serial communication
   Serial.begin(SERIAL_BAUD);
-  
-  // Wait briefly for USB CDC connection
-  uint32_t wait_start = millis();
-  while (!Serial && (millis() - wait_start < 2500)) {
+  uint32_t t0 = millis();
+  while (!Serial && (millis() - t0 < 2000)) {
     delay(10);
   }
-  delay(300);
+  delay(200);
 
-  // Initialize camera
-  if (!initCamera()) {
+  Serial.println("\n[DIAGNOSTIC] Booting ESP32-S3 Camera Streamer...");
+  Serial.printf("[DIAGNOSTIC] PSRAM Found: %s | Size: %d KB\n",
+                psramFound() ? "YES" : "NO", ESP.getPsramSize() / 1024);
+
+  // Try 20 MHz first
+  esp_err_t err = initCamera(20000000);
+  if (err != ESP_OK) {
+    Serial.printf("[WARN] Init at 20MHz failed (0x%x). Retrying at 10MHz...\n", err);
+    delay(200);
+    err = initCamera(10000000);
+  }
+
+  if (err != ESP_OK) {
+    Serial.printf("[FATAL] Camera init failed with error: 0x%x (%s)\n", err, esp_err_to_name(err));
+    if (err == ESP_ERR_NOT_FOUND) {
+      Serial.println("[HINT] Sensor not detected. Check camera ribbon cable seating in connector!");
+    }
     blinkError();
   }
 
-  // Solid LED indicating camera is ready
+  sensor_t *s = esp_camera_sensor_get();
+  if (s != NULL) {
+    s->set_whitebal(s, 1);
+    s->set_exposure_ctrl(s, 1);
+    s->set_gain_ctrl(s, 1);
+  }
+
+  Serial.println("[SUCCESS] Camera initialized! Streaming frames...");
   digitalWrite(STATUS_LED_PIN, HIGH);
 }
 
 void loop() {
-  // Capture latest frame from camera
   camera_fb_t *fb = esp_camera_fb_get();
   if (!fb) {
-    digitalWrite(STATUS_LED_PIN, HIGH);
-    delay(300);
-    digitalWrite(STATUS_LED_PIN, LOW);
-    delay(300);
+    digitalWrite(STATUS_LED_PIN, HIGH); delay(200);
+    digitalWrite(STATUS_LED_PIN, LOW);  delay(200);
     return;
   }
 
-  // Send binary protocol: [4-byte uint32 length][raw JPEG bytes]
   uint32_t len = fb->len;
   Serial.write((uint8_t*)&len, 4);
   Serial.write(fb->buf, fb->len);
 
-  // Return framebuffer to driver pool
   esp_camera_fb_return(fb);
 
-  // Toggle LED to indicate active frame streaming
-  static bool led_state = false;
-  led_state = !led_state;
-  digitalWrite(STATUS_LED_PIN, led_state);
+  static bool led = false;
+  led = !led;
+  digitalWrite(STATUS_LED_PIN, led);
 }
