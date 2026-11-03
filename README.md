@@ -23,7 +23,8 @@ Sensory-Pin/
 │   └── CODEOWNERS                     # Repository code ownership
 ├── .gitignore                         # Build and cache ignore rules
 ├── LICENSE.md                         # MIT License
-├── README.md                          # Project documentation
+├── README.md                          # Quick start documentation
+├── PROJECT_DOCUMENTATION.md           # Comprehensive technical architecture & deep dive
 │
 ├── Hard wear/                         # Hardware documentation, tools & firmware
 │   ├── datasheets/                    # Sensor component datasheets
@@ -34,18 +35,22 @@ Sensory-Pin/
 │   │   ├── platformio.ini             # PlatformIO build & board configuration
 │   │   ├── PLATFORMIO_USER_GUIDE.md   # Step-by-step flashing & testing guide
 │   │   ├── camera_stream/
-│   │   │   └── camera_stream.ino      # Pure camera streamer for PC YOLO
+│   │   │   └── camera_stream.ino      # Pure camera streamer for PC YOLO (32+ FPS)
 │   │   ├── dual_camera_lidar/
-│   │   │   └── dual_camera_lidar.ino  # Dual-core Camera + ToF distance streamer
+│   │   │   └── dual_camera_lidar.ino  # Dual-core Camera + ToF distance streamer (Production)
+│   │   ├── lidar_test/
+│   │   │   └── lidar_test.ino         # Standalone 8x8 LiDAR depth visualizer firmware
 │   │   └── v1_test_wired/
 │   │       └── v1_test_wired.ino      # ToF-only 3D tracking & centroid firmware code
 │   │
 │   ├── hard_wear_setup_guide.md       # Camera streamer & YOLO hardware setup guide
 │   └── test_sensor.py                 # PC Python script for live telemetry monitoring
 │
-└── PC-test/                           # PC-side computer vision scripts
-    ├── yolo8-code.py                  # Real-time YOLOv8 object detection listener
-    └── yolo26-code.py                 # Real-time YOLO26 object detection listener
+└── PC-test/                           # PC-side computer vision & visualizer scripts
+    ├── yolo8-code.py                  # Real-time YOLOv8 object detection + assistive HUD
+    ├── yolo26-code.py                 # Real-time YOLO26 object detection listener
+    ├── lidar_visualizer.py            # Standalone 8x8 LiDAR GUI depth heatmap & range tester
+    └── test_lidar_cli.py              # Terminal-only 8x8 ASCII matrix live tester
 ```
 
 ---
