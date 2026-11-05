@@ -10,3 +10,4 @@ torchvision>=0.15.0
 
 # Hardware Serial Communication
 pyserial>=3.5
+

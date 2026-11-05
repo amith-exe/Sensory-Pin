@@ -30,24 +30,26 @@ Sensory-Pin/
 ├── requirements.txt                   # PC Python dependencies
 │
 ├── Hardware/                          # Hardware documentation, datasheets & firmware
+│   ├── pinouts/                       # Board pinout diagrams
+│   │   └── freenove_esp32_s3_pinout.jpg
 │   ├── datasheets/                    # Sensor component datasheets
 │   │   ├── VL53L5CX_Datasheet.pdf
 │   │   └── VL53L5CX_User_Manual.pdf
+│   ├── HARDWARE_ARCHITECTURE_GUIDE.md # Deep-dive on RAM, DMA, I2C, DVP, USB & Wireless roadmap
+│   ├── hardware_setup_guide.md        # Arduino IDE & ESP32-S3 hardware setup guide
 │   │
-│   ├── Firmware/                      # PlatformIO firmware project
-│   │   ├── platformio.ini             # PlatformIO build & board configuration
-│   │   ├── PLATFORMIO_USER_GUIDE.md   # Step-by-step flashing & testing guide
-│   │   │
-│   │   ├── dual_camera_lidar/         # [PRODUCTION] Dual-Core Camera + ToF distance
-│   │   │   └── dual_camera_lidar.ino
-│   │   ├── lidar_test/                # Standalone 8x8 LiDAR testing & heatmap firmware
-│   │   │   └── lidar_test.ino
-│   │   ├── camera_stream/             # Pure camera streamer for PC YOLO (32+ FPS)
-│   │   │   └── camera_stream.ino
-│   │   └── v1_test_wired/             # ToF-only 3D tracking & ASCII radar
-│   │       └── v1_test_wired.ino
-│   │
-│   └── hardware_setup_guide.md        # Arduino IDE & ESP32-S3 hardware setup guide
+│   └── Firmware/                      # PlatformIO firmware project
+│       ├── platformio.ini             # PlatformIO build & board configuration
+│       ├── PLATFORMIO_USER_GUIDE.md   # Step-by-step flashing & testing guide
+│       │
+│       ├── dual_camera_lidar/         # [PRODUCTION] Dual-Core Camera + ToF distance
+│       │   └── dual_camera_lidar.ino
+│       ├── lidar_test/                # Standalone 8x8 LiDAR testing & heatmap firmware
+│       │   └── lidar_test.ino
+│       ├── camera_stream/             # Pure camera streamer for PC YOLO (32+ FPS)
+│       │   └── camera_stream.ino
+│       └── v1_test_wired/             # ToF-only 3D tracking & ASCII radar
+│           └── v1_test_wired.ino
 │
 └── PC-test/                           # PC-side computer vision & visualizer tools
     ├── yolo8-code.py                  # Real-time YOLOv8 object detection + Assistive HUD
@@ -131,13 +133,19 @@ To test the VL53L5CX sensor range ($30\text{ mm}$ to $3500\text{ mm}$), $8\times
 
 ## 📖 In-Depth Technical Documentation
 
-For the complete technical breakdown of:
-* The Dual-Core FreeRTOS scheduling and atomic synchronization
-* How the I2C port collision and camera low-FPS issues were resolved
-* Near-field ($<3\text{ cm}$) optical dead zone physics and solutions
-* Millimeter coordinate transformation and sub-zone centroid mathematics
+* 👉 **[Hardware Architecture & Engineering Guide](Hardware/HARDWARE_ARCHITECTURE_GUIDE.md)**:
+  - Freenove ESP32-S3 verified pinout & collision-free bus layout
+  - Memory breakdown (SRAM vs PSRAM vs Flash & why PSRAM is strictly required)
+  - Camera DVP 8-bit parallel bus, DMA engine, and SCCB protocol mechanics
+  - VL53L5CX I2C communication, 86 KB ST firmware upload, and dual-port isolation
+  - USB CDC packet structure and wired transfer pipeline
+  - Full wireless migration roadmap (Wi-Fi WebSocket, ESP-NOW tactile network, LiPo power)
 
-👉 **Read [`PROJECT_DOCUMENTATION.md`](PROJECT_DOCUMENTATION.md)**.
+* 👉 **[Project Technical Architecture](PROJECT_DOCUMENTATION.md)**:
+  - Dual-Core FreeRTOS scheduling and atomic synchronization
+  - Camera low-FPS queue backlog resolution and I2C conflict fixes
+  - Near-field ($<3\text{ cm}$) optical dead zone physics and solutions
+  - Millimeter coordinate transformation and sub-zone centroid mathematics
 
 ---
 
