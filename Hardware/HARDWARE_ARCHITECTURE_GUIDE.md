@@ -278,3 +278,4 @@ For optimal spatial accuracy and obstacle detection, follow these physical mount
 1. **Co-Axial Alignment:** Mount the OV2640 camera lens and the VL53L5CX ToF sensor directly above/below each other within $15\text{ mm}$ center-to-center distance. This ensures the camera's visual center matches the LiDAR's center column (`Col 3.5`).
 2. **Optical Aperture Clearance:** Never place standard transparent plastic, polycarbonate, or glass over the VL53L5CX without an optical gasket. Untreated plastic reflects the $940\text{ nm}$ laser internally into the SPAD receiver, blinding the sensor.
 3. **Dead-Zone Buffer:** The sensor has a physical optical dead-zone below $2\text{ cm}$. In our software, readings under $3\text{ cm}$ trigger an immediate **`CRITICAL CONTACT (<3cm)`** alert so obstacles touching the pin are never ignored.
+
