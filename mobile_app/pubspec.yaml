@@ -12,7 +12,8 @@ dependencies:
     sdk: flutter
 
   cupertino_icons: ^1.0.8
-  usb_serial: ^0.5.2
+  usb_serial:
+    path: packages/usb_serial
   camera: ^0.12.2
   provider: ^6.1.5+1
 

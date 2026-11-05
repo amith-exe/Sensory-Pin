@@ -94,7 +94,7 @@ Connect your Android phone to your PC via USB cable. Verify it appears in the de
 From the `mobile_app/` folder, run:
 ```powershell
 & "C:\flutter\bin\flutter.bat" run
-```
+``` 
 
 ### 3. Build Release APK
 To generate a standalone installable Android APK:
