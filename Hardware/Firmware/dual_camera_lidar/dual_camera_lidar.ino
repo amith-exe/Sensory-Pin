@@ -1,53 +1,64 @@
 /*
   =============================================================================
-  SENSORY-PIN: DUAL-CORE CAMERA STREAMER + VL53L5CX LiDAR / ToF DISTANCE
+  SENSORY-PIN: PRODUCTION DUAL-CORE PERCEPTION ENGINE
   =============================================================================
-  File:         dual_camera_lidar.ino
-  Board:        Freenove ESP32-S3 WROOM (16MB Flash / 8MB Octal PSRAM)
-  Sensors:      1. OmniVision OV2640 Camera Module (GPIOs 4-18)
-                2. SparkFun / ST VL53L5CX 8x8 Multizone ToF (SDA=21, SCL=47)
-  Baud Rate:    921600 baud (high-throughput synchronized dual stream)
-
-  WHAT THIS CODE DOES:
-  --------------------
-  Leverages the dual-core 240MHz architecture of the ESP32-S3 to run both
-  computer vision and spatial depth sensing simultaneously with zero lag:
+  Project:      Sensory-Pin Wearable Assistive Navigation Device
+  Firmware:     Dual-Core Camera DMA Streamer + VL53L5CX LiDAR Distance Engine
+  Version:      v2.1.0-RELEASE (Production Firmware)
+  Target Board: Freenove ESP32-S3 WROOM (N16R8: 16MB Flash / 8MB Octal OPI PSRAM)
+  Author:       Sensory-Pin Core Team
+  Date:         November 2026
+  Repository:   https://github.com/amith-exe/Sensory-Pin
   
-  1. CORE 0 (Background LiDAR / ToF Worker):
-     - Pinned FreeRTOS task running on Core 0 with a dedicated 10KB stack.
-     - Continuously polls the VL53L5CX multizone 64-zone matrix at 15Hz.
-     - Filters valid targets and extracts the closest physical obstacle distance
-       in millimeters (30 mm to 3500 mm).
-     - Stores the latest value in a thread-safe volatile global variable.
-
-  2. CORE 1 (Camera Capture & DMA Streaming):
-     - Runs the main loop capturing 320x240 QVGA JPEG frames from OV2640.
-     - Packages each frame into a synchronized 6-byte header protocol:
+  SYSTEM ARCHITECTURE:
+  --------------------
+  Leverages the Xtensa LX7 dual-core 240MHz architecture of the ESP32-S3 to run
+  real-time computer vision and spatial depth sensing concurrently without
+  thread contention or serial bus jitter:
+  
+  1. CORE 0 (Background LiDAR / Spatial Worker):
+     - FreeRTOS pinned task (vLidarTask, Priority 1, 10KB stack).
+     - Dedicated hardware I2C master running in Fast Mode (400 kHz) on GPIO 21 (SDA)
+       and GPIO 47 (SCL).
+     - Polls STMicroelectronics VL53L5CX 8x8 multizone ToF array at 15 Hz.
+     - Performs multi-zone target filtering and noise rejection (status 5 & 9).
+     - Calculates closest physical obstacle distance (30 mm to 3500 mm).
+     - Atomic thread-safe update to volatile shared memory `latest_distance_mm`.
+     - Controls real-time proximity alert on onboard Blue LED (GPIO 2).
+  
+  2. CORE 1 (Vision Capture & Serial Streaming):
+     - Main loop running on Core 1 (Priority 1, Arduino runtime).
+     - Captures 480x320 HVGA JPEG frames from OmniVision OV2640 over 8-bit DVP DMA.
+     - Frame buffers allocated inside 8MB Octal OPI PSRAM (double-buffering enabled).
+     - Interleaves synchronized 6-byte telemetry header with image payloads:
          [4 Bytes: JPEG Frame Length] + [2 Bytes: Closest Distance in mm] + [Raw JPEG Data]
-     - Transmits the packet over Native USB Serial at 921600 baud.
-
-  3. PC-SIDE VISUALIZATION (PC-test/yolo8-code.py):
-     - Automatically recognizes the 6-byte protocol.
-     - Runs YOLOv8 Nano object detection on the 320x240 image stream.
-     - Renders real-time bounding boxes with class labels.
-     - Overlays color-coded proximity HUD (Green > 1m, Yellow 0.5-1m, Red < 0.5m).
-     - Attaches exact physical distance (in cm) directly to the detected object box.
-
-  WHEN TO USE THIS CODE:
-  ----------------------
-  - Use for the full Sensory-Pin assistive wearable experience combining
-    visual recognition with true physical LiDAR depth sensing.
-
-  HOW TO ACTIVATE IN PLATFORMIO:
-  -----------------------------
-  In platformio.ini:
-      [platformio]
+     - Transmits continuous data stream over Native USB CDC Serial at 921,600 baud.
+  
+  3. PIN ASSIGNMENTS:
+     - Camera DVP Bus: D0=GPIO11, D1=GPIO9, D2=GPIO8, D3=GPIO10, D4=GPIO12,
+                       D5=GPIO18, D6=GPIO17, D7=GPIO16, XCLK=15, PCLK=13,
+                       VSYNC=6, HREF=7, SCCB SIOD=4, SCCB SIOC=5.
+     - LiDAR I2C Bus:  SDA=GPIO 21, SCL=GPIO 47 (avoids all camera bus lines).
+     - Diagnostics:    Status Blue LED = GPIO 2.
+  
+  VERSION HISTORY & CHANGELOG:
+  ----------------------------
+  - v1.0.0 (Tests): Initial wired sensor characterization (tests/v1_test_wired).
+  - v1.5.0 (Tests): Standalone OV2640 camera capture & JPEG streaming (tests/camera_stream).
+  - v2.0.0 (Alpha): First dual-core FreeRTOS prototype combining video and ToF.
+  - v2.1.0 (Prod):  Production release with 921,600 baud rate synchronization,
+                    6-byte atomic header protocol, thread-safe memory updates,
+                    and sub-500mm tactile/LED obstacle alerting.
+  
+  PLATFORMIO BUILD:
+  -----------------
+  Active environment configured in `Hardware/Firmware/platformio.ini`:
       src_dir = dual_camera_lidar
-
-      lib_deps = 
-          sparkfun/SparkFun VL53L5CX Arduino Library @ ^1.0.3
   =============================================================================
 */
+
+#define FIRMWARE_VERSION       "v2.1.0-RELEASE"
+#define FIRMWARE_BUILD_DATE    __DATE__ " " __TIME__
 
 #include "esp_camera.h"
 #include <Wire.h>

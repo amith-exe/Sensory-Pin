@@ -122,29 +122,25 @@ By packing distance metadata directly into the image header, the PC receives per
 
 ## 📂 Firmware Options in PlatformIO
 
-The project configuration in `Hardware/Firmware/platformio.ini` allows switching between 4 firmware targets by changing `src_dir`:
+The project configuration in `Hardware/Firmware/platformio.ini` allows switching between production and test firmware targets by changing `src_dir`:
 
 ```ini
 [platformio]
-# Option A: STANDALONE LiDAR VISUALIZER (Full 8x8 Heatmap & Range Tester)
-# src_dir = lidar_test
+# [PRODUCTION FIRMWARE]
+src_dir = dual_camera_lidar     # Dual-Core Perception Engine v2.1.0-RELEASE
 
-# Option B: DUAL-CORE (Camera + VL53L5CX LiDAR Distance) [PRODUCTION]
-src_dir = dual_camera_lidar
-
-# Option C: SINGLE-CORE (OV2640 Camera Only)
-# src_dir = camera_stream
-
-# Option D: STANDALONE ToF RADAR (VL53L5CX ASCII Radar Telemetry)
-# src_dir = v1_test_wired
+# [TEST & BENCHMARK FIRMWARE]
+# src_dir = tests/lidar_test    # Standalone 8x8 LiDAR Heatmap & Range Tester
+# src_dir = tests/camera_stream # Single-Core OV2640 Camera Streamer
+# src_dir = tests/v1_test_wired # Standalone ToF ASCII Radar & Telemetry
 ```
 
 | Firmware | Path | Function |
 |---|---|---|
-| **Dual-Core Production** | `dual_camera_lidar/dual_camera_lidar.ino` | Runs OV2640 (Core 1) + VL53L5CX (Core 0) in sync at 921,600 baud. |
-| **Standalone LiDAR Tester** | `lidar_test/lidar_test.ino` | Dedicated 8x8 multizone testing firmware. Streams binary packets for the GUI visualizer and ASCII tables for Serial Monitor. |
-| **Single-Core Camera** | `camera_stream/camera_stream.ino` | Pure camera streaming firmware for testing camera alone at 30+ FPS. |
-| **Wired ASCII Radar** | `v1_test_wired/v1_test_wired.ino` | ASCII radar visualizer and 3D centroid calculator. |
+| **Dual-Core Production** | `dual_camera_lidar/dual_camera_lidar.ino` | Production v2.1.0: Runs OV2640 (Core 1) + VL53L5CX (Core 0) in sync at 921,600 baud. |
+| **Standalone LiDAR Tester** | `tests/lidar_test/lidar_test.ino` | Dedicated 8x8 multizone testing firmware. Streams binary packets for the GUI visualizer and ASCII tables for Serial Monitor. |
+| **Single-Core Camera** | `tests/camera_stream/camera_stream.ino` | Pure camera streaming firmware for testing camera alone at 30+ FPS. |
+| **Wired ASCII Radar** | `tests/v1_test_wired/v1_test_wired.ino` | ASCII radar visualizer and 3D centroid calculator. |
 
 ---
 

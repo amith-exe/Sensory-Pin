@@ -37,14 +37,16 @@ Sensory-Pin/
 │       ├── platformio.ini             <-- PlatformIO configuration file
 │       ├── PLATFORMIO_USER_GUIDE.md   <-- This manual
 │       │
-│       ├── dual_camera_lidar/
-│       │   └── dual_camera_lidar.ino  <-- Dual-Core Camera + ToF distance (Production)
-│       ├── lidar_test/
-│       │   └── lidar_test.ino         <-- Standalone 8x8 LiDAR testing firmware
-│       ├── camera_stream/
-│       │   └── camera_stream.ino      <-- Pure Camera streamer for YOLO (32+ FPS)
-│       └── v1_test_wired/
-│           └── v1_test_wired.ino      <-- ToF-only 3D tracking & ASCII radar
+│       ├── dual_camera_lidar/         <-- [PRODUCTION FIRMWARE]
+│       │   └── dual_camera_lidar.ino  <-- Dual-Core Camera + ToF distance v2.1.0
+│       │
+│       └── tests/                     <-- [TEST & CALIBRATION FIRMWARE]
+│           ├── lidar_test/
+│           │   └── lidar_test.ino     <-- Standalone 8x8 LiDAR testing firmware
+│           ├── camera_stream/
+│           │   └── camera_stream.ino  <-- Pure Camera streamer for YOLO (32+ FPS)
+│           └── v1_test_wired/
+│               └── v1_test_wired.ino  <-- ToF-only 3D tracking & ASCII radar
 │
 └── PC-test/                           <-- PC-side Python visualizers & detectors
     ├── yolo8-code.py                  <-- Real-time YOLOv8 object detection + HUD
@@ -62,10 +64,14 @@ The `platformio.ini` file located at `Hardware/Firmware/platformio.ini` contains
 ```ini
 [platformio]
 ; Choose which sketch to build:
-; Option 1 (Dual-Core: Camera + VL53L5CX LiDAR):  src_dir = dual_camera_lidar
-; Option 2 (Single-Core: Camera only):             src_dir = camera_stream
-; Option 3 (Standalone ToF Radar):                 src_dir = v1_test_wired
-src_dir = dual_camera_lidar
+; [PRODUCTION FIRMWARE]
+src_dir = dual_camera_lidar            ; Dual-Core: Camera + VL53L5CX LiDAR v2.1.0
+
+; [TEST & CALIBRATION FIRMWARE]
+; src_dir = tests/lidar_test           ; Standalone 8x8 LiDAR Visualizer
+; src_dir = tests/camera_stream        ; Pure OV2640 Camera Streamer
+; src_dir = tests/v1_test_wired        ; Standalone ToF Radar & Telemetry
+```
 
 [env:freenove_n16r8]
 platform = espressif32
@@ -98,7 +104,7 @@ lib_deps =
 ```
 
 ### Why these settings are critical:
-1. **`src_dir = v1_test_wired`:** Without this line, PlatformIO strictly searches for a folder called `src/` and reports `Nothing to build`.
+1. **`src_dir = dual_camera_lidar`:** Tells PlatformIO which firmware sketch folder to compile (defaults to the dual-core production firmware). To compile a test sketch, set `src_dir = tests/lidar_test`. Without this directive, PlatformIO searches only for `src/` and reports `Nothing to build`.
 2. **`qio_opi` & `-D BOARD_HAS_PSRAM`:** Enables the 8MB Octal PSRAM. Without `-D BOARD_HAS_PSRAM`, the Arduino runtime will not allocate PSRAM into the heap.
 3. **`build_unflags` & `ARDUINO_USB_MODE=0` / `ARDUINO_USB_CDC_ON_BOOT=1`:**
    * The default board profile disables USB CDC on boot (`-DARDUINO_USB_CDC_ON_BOOT=0`).

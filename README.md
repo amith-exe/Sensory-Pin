@@ -42,14 +42,16 @@ Sensory-Pin/
 │       ├── platformio.ini             # PlatformIO build & board configuration
 │       ├── PLATFORMIO_USER_GUIDE.md   # Step-by-step flashing & testing guide
 │       │
-│       ├── dual_camera_lidar/         # [PRODUCTION] Dual-Core Camera + ToF distance
+│       ├── dual_camera_lidar/         # [PRODUCTION] Dual-Core Camera + ToF distance v2.1.0
 │       │   └── dual_camera_lidar.ino
-│       ├── lidar_test/                # Standalone 8x8 LiDAR testing & heatmap firmware
-│       │   └── lidar_test.ino
-│       ├── camera_stream/             # Pure camera streamer for PC YOLO (32+ FPS)
-│       │   └── camera_stream.ino
-│       └── v1_test_wired/             # ToF-only 3D tracking & ASCII radar
-│           └── v1_test_wired.ino
+│       │
+│       └── tests/                     # Test & calibration firmware
+│           ├── lidar_test/            # Standalone 8x8 LiDAR testing & heatmap firmware
+│           │   └── lidar_test.ino
+│           ├── camera_stream/         # Pure camera streamer for PC YOLO (32+ FPS)
+│           │   └── camera_stream.ino
+│           └── v1_test_wired/         # ToF-only 3D tracking & ASCII radar
+│               └── v1_test_wired.ino
 │
 └── PC-test/                           # PC-side computer vision & visualizer tools
     ├── yolo8-code.py                  # Real-time YOLOv8 object detection + Assistive HUD
@@ -121,7 +123,7 @@ python "PC-test\yolo8-code.py"
 
 To test the VL53L5CX sensor range ($30\text{ mm}$ to $3500\text{ mm}$), $8\times 8$ matrix heatmap, and obstacle crosshair tracking without camera overhead:
 
-1. In `Hardware/Firmware/platformio.ini`, set `src_dir = lidar_test`.
+1. In `Hardware/Firmware/platformio.ini`, set `src_dir = tests/lidar_test`.
 2. Upload the firmware to the board.
 3. Run the visualizer:
    ```powershell

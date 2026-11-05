@@ -60,11 +60,13 @@ The project repository includes 4 firmware profiles configured in `Hardware/Firm
 
 ```ini
 [platformio]
-; Choose which sketch to build and flash:
-src_dir = dual_camera_lidar     ; [ACTIVE PRODUCTION] Dual-Core: Camera + VL53L5CX LiDAR
-; src_dir = lidar_test          ; Standalone 8x8 LiDAR visualizer & range benchmark
-; src_dir = camera_stream       ; Pure OV2640 camera stream for YOLO (high FPS)
-; src_dir = v1_test_wired       ; Standalone ToF ASCII radar & 3D object tracking
+; [PRODUCTION FIRMWARE]
+src_dir = dual_camera_lidar     ; Active Production Dual-Core Perception Engine v2.1.0
+
+; [TEST & BENCHMARK FIRMWARE]
+; src_dir = tests/lidar_test    ; Standalone 8x8 LiDAR visualizer & range benchmark
+; src_dir = tests/camera_stream ; Pure OV2640 camera stream for YOLO (high FPS)
+; src_dir = tests/v1_test_wired ; Standalone ToF ASCII radar & 3D object tracking
 ```
 
 ### Step 4: The Build Environment Explained
@@ -196,14 +198,14 @@ The blue status LED on `GPIO 2` provides immediate visual diagnostics:
 
 ## 8. Firmware Reference (`Hardware/Firmware/`)
 
-All firmware sketches are organized inside [`Hardware/Firmware/`](file:///Hardware/Firmware/):
+All firmware source code is organized inside [`Hardware/Firmware/`](file:///Hardware/Firmware/):
 
-| Firmware Directory | Active Core(s) | Primary Purpose | Baud Rate |
-|---|---|---|---|
-| **`dual_camera_lidar`** *(Production)* | **Core 0 + Core 1** | Simultaneous OV2640 camera streaming + VL53L5CX 8x8 ToF distance tracking with FreeRTOS thread safety. | `921600` |
-| **`lidar_test`** | **Core 1** | Standalone 8×8 LiDAR benchmark streaming raw 64-zone depth matrices to the GUI visualizer. | `921600` |
-| **`camera_stream`** | **Core 0** | Pure camera streamer optimized for high FPS YOLO object detection benchmarks. | `921600` |
-| **`v1_test_wired`** | **Core 1** | Standalone 3D object tracking with real-time ASCII radar output in terminal. | `921600` / `115200` |
+| Firmware Path | Type | Active Core(s) | Primary Purpose | Baud Rate |
+|---|---|---|---|---|
+| **`dual_camera_lidar/`** | **Production (v2.1.0)** | **Core 0 + Core 1** | Simultaneous OV2640 camera streaming + VL53L5CX 8x8 ToF distance tracking with FreeRTOS thread safety. | `921600` |
+| **`tests/lidar_test/`** | Test / Calibration | **Core 1** | Standalone 8×8 LiDAR benchmark streaming raw 64-zone depth matrices to the GUI visualizer. | `921600` |
+| **`tests/camera_stream/`** | Test / Calibration | **Core 0** | Pure camera streamer optimized for high FPS YOLO object detection benchmarks. | `921600` |
+| **`tests/v1_test_wired/`** | Test / Calibration | **Core 1** | Standalone 3D object tracking with real-time ASCII radar output in terminal. | `921600` / `115200` |
 
 ### Dual-Core Packet Architecture
 In `dual_camera_lidar`:
@@ -251,7 +253,7 @@ python "PC-test\yolo26-code.py"
 
 #### 3. Standalone 8×8 LiDAR Heatmap Visualizer (`PC-test/lidar_visualizer.py`)
 Interactively renders the 64-zone VL53L5CX depth matrix with color-coded distance heatmaps (Red = Danger, Green = Clear) and numerical zone distance metrics.
-*Requires flashing `Hardware/Firmware/lidar_test` first.*
+*Requires flashing `Hardware/Firmware/tests/lidar_test` first.*
 ```powershell
 python "PC-test\lidar_visualizer.py"
 ```
