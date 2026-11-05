@@ -30,3 +30,9 @@ Desktop.ini
 # Logs
 *.log
 
+# Flutter & Dart artifacts
+.dart_tool/
+.flutter-plugins*
+**/build/
+*.iml
+

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Espressif ESP32-S3 Native USB CDC / JTAG (Vendor ID: 0x303A = 12346) -->
+    <usb-device vendor-id="12346" />
+    
+    <!-- WCH CH340 / CH341 USB-to-Serial (Vendor ID: 0x1A86 = 6790) -->
+    <usb-device vendor-id="6790" />
+    
+    <!-- Silicon Labs CP210x USB-to-UART (Vendor ID: 0x10C4 = 4292) -->
+    <usb-device vendor-id="4292" />
+    
+    <!-- FTDI FT232 / FT2232 (Vendor ID: 0x0403 = 1027) -->
+    <usb-device vendor-id="1027" />
+    
+    <!-- Prolific PL2303 (Vendor ID: 0x067B = 1659) -->
+    <usb-device vendor-id="1659" />
+</resources>

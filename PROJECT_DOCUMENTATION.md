@@ -205,6 +205,24 @@ python "PC-test\yolo8-code.py"
 python "PC-test\lidar_visualizer.py"
 ```
 
+### To Run the Mobile App (Flutter / Android):
+```powershell
+cd mobile_app
+& "C:\flutter\bin\flutter.bat" run
+```
+
+---
+
+## 📱 Mobile Architecture (`mobile_app/`) — v1.0.0-alpha
+
+The Android companion application written in Flutter / Dart allows the Sensory-Pin wearable to function untethered from a PC:
+
+1. **Wired USB-OTG Serial Stream:** Connects to the ESP32-S3 over a USB-C OTG cable at `921,600 baud`. Decodes the synchronized 6-byte header `[4B length][2B distance_mm][raw JPEG bytes]` with automatic zero-jitter ring buffering.
+2. **On-Device YOLO Model Execution:** Allows the user to select between **YOLOv8 Nano** (COCO 80 classes) and **YOLO26 Nano** prior to launching perception or switch dynamically.
+3. **Dual Source Perception:** Seamlessly toggle between the ESP32-S3 USB stream and the smartphone's **Inbuilt Camera** for standalone algorithm verification and camera benchmarking.
+4. **Spatial Proximity HUD:** Custom vector painter rendering corner brackets, class labels, and attaching physical distance tags to central path obstacles.
+5. **Tactile Haptic Alerts:** Actuates device vibration motors when obstacles enter the critical safety zone ($<50\text{ cm}$).
+
 ---
 
 ## 📜 Future Roadmap & Enhancements

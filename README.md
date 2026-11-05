@@ -53,6 +53,16 @@ Sensory-Pin/
 │           └── v1_test_wired/         # ToF-only 3D tracking & ASCII radar
 │               └── v1_test_wired.ino
 │
+├── mobile_app/                        # Flutter Android App (v1.0.0-alpha)
+│   ├── android/                       # Android USB-Host & Camera permissions
+│   ├── assets/labels/                 # COCO 80 class labels
+│   ├── lib/
+│   │   ├── controllers/               # Provider state management (PerceptionController)
+│   │   ├── models/                    # StreamFrame, DetectionResult, AppConfig
+│   │   ├── services/                  # USB OTG Serial (921.6K), Phone Camera, YOLOv8/26, Haptics
+│   │   └── ui/                        # HUD Screens (Home, PerceptionHUD) & Custom Painters
+│   └── pubspec.yaml                   # Dependencies (usb_serial, camera, provider)
+│
 └── PC-test/                           # PC-side computer vision & visualizer tools
     ├── yolo8-code.py                  # Real-time YOLOv8 object detection + Assistive HUD
     ├── yolo26-code.py                 # Real-time YOLO26 object detection listener
@@ -130,6 +140,23 @@ To test the VL53L5CX sensor range ($30\text{ mm}$ to $3500\text{ mm}$), $8\times
    python "PC-test\lidar_visualizer.py"
    ```
 * **Keyboard Controls:** Press **`r`** to reset min/max range test records, **`q`** to quit.
+
+---
+
+### 5. Run the Sensory-Pin Mobile App (Android / Flutter)
+
+The **Sensory-Pin Mobile App** (`v1.0.0-alpha`) connects your Android phone directly to the ESP32-S3 over USB-C OTG cable or tests YOLO on the phone's inbuilt camera:
+
+1. Connect your Android phone via USB to your PC.
+2. From the `mobile_app` folder, launch the app:
+   ```powershell
+   cd mobile_app
+   & "C:\flutter\bin\flutter.bat" run
+   ```
+3. In the app:
+   - Select your preferred YOLO model (**YOLOv8 Nano** or **YOLO26 Nano**).
+   - Choose your video source (**ESP32-S3 Wired OTG** or **Phone Inbuilt Camera**).
+   - Tap **START HARDWARE & PERCEPTION** to open the real-time HUD with obstacle bounding boxes and color-coded LiDAR distance warnings.
 
 ---
 
