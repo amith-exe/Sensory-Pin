@@ -200,6 +200,15 @@ class HomeScreen extends StatelessWidget {
               isSelected: controller.inputSource == InputSource.phoneCamera,
               onTap: () => controller.setInputSource(InputSource.phoneCamera),
             ),
+            const SizedBox(height: 10),
+            _SourceOptionTile(
+              source: InputSource.simulator,
+              icon: Icons.developer_mode_rounded,
+              title: 'Virtual Hardware Simulator (No Hardware)',
+              subtitle: 'Test all features: interactive distance slider, auto-walk & YOLO models',
+              isSelected: controller.inputSource == InputSource.simulator,
+              onTap: () => controller.setInputSource(InputSource.simulator),
+            ),
 
             const SizedBox(height: 28),
 

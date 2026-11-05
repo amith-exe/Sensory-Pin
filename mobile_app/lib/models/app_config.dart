@@ -34,6 +34,10 @@ enum InputSource {
   phoneCamera(
     title: 'Phone Inbuilt Camera',
     description: 'Device camera for standalone YOLO object detection testing',
+  ),
+  simulator(
+    title: 'Hardware Simulator (No Hardware)',
+    description: 'Interactive test mode with virtual LiDAR distance slider & auto-walk',
   );
 
   final String title;

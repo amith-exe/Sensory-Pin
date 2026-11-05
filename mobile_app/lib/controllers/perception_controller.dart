@@ -9,7 +9,8 @@ import '../services/yolo_service.dart';
 import '../services/haptic_service.dart';
 
 /// Central state controller orchestrating the perception pipeline,
-/// USB OTG streaming, phone camera fallbacks, and YOLO model execution.
+/// USB OTG streaming, phone camera fallbacks, interactive simulator mode,
+/// and YOLO model execution.
 class PerceptionController extends ChangeNotifier {
   final UsbStreamService _usbService = UsbStreamService();
   final PhoneCameraService _cameraService = PhoneCameraService();
@@ -52,9 +53,20 @@ class PerceptionController extends ChangeNotifier {
 
   PhoneCameraService get cameraService => _cameraService;
 
+  // Simulator Mode controls
+  double _simulatedDistanceCm = 150.0;
+  double get simulatedDistanceCm => _simulatedDistanceCm;
+
+  bool _autoWalk = false;
+  bool get autoWalk => _autoWalk;
+  double _walkDelta = -4.0; // Decreasing distance simulates walking toward obstacle
+
   StreamSubscription<StreamFrame>? _usbFrameSub;
   StreamSubscription<ConnectionStatus>? _usbStatusSub;
   Timer? _cameraInferenceTimer;
+  Timer? _simulatorTimer;
+
+  bool _disposed = false;
 
   PerceptionController() {
     _initServices();
@@ -70,7 +82,7 @@ class PerceptionController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Switch input source between ESP32-S3 USB stream and Phone camera
+  /// Switch input source between ESP32-S3 USB, Phone camera, and Simulator
   Future<void> setInputSource(InputSource source) async {
     if (_inputSource == source) return;
     
@@ -87,12 +99,32 @@ class PerceptionController extends ChangeNotifier {
     }
   }
 
-  /// Toggle between front and back camera (when in phone camera mode)
+  /// Toggle between front and back camera (when camera is active)
   Future<void> flipCamera() async {
-    if (_inputSource == InputSource.phoneCamera) {
+    if (_inputSource == InputSource.phoneCamera || _inputSource == InputSource.simulator) {
       await _cameraService.switchCamera();
       notifyListeners();
     }
+  }
+
+  /// Set simulated distance from UI slider
+  void setSimulatedDistanceCm(double cm) {
+    _simulatedDistanceCm = cm.clamp(10.0, 350.0);
+    _latestDistanceMm = (_simulatedDistanceCm * 10).round();
+    _hapticService.triggerAlert(alertLevel);
+    notifyListeners();
+  }
+
+  /// Toggle automated obstacle approach / retreat oscillation
+  void toggleAutoWalk() {
+    _autoWalk = !_autoWalk;
+    notifyListeners();
+  }
+
+  /// Quick distance preset for testing alerts
+  void setDistancePreset(double cm) {
+    _autoWalk = false;
+    setSimulatedDistanceCm(cm);
   }
 
   /// Toggle haptics feedback
@@ -109,8 +141,10 @@ class PerceptionController extends ChangeNotifier {
 
     if (_inputSource == InputSource.esp32Usb) {
       return await _startUsbPerception();
-    } else {
+    } else if (_inputSource == InputSource.phoneCamera) {
       return await _startCameraPerception();
+    } else {
+      return await _startSimulatorPerception();
     }
   }
 
@@ -136,16 +170,13 @@ class PerceptionController extends ChangeNotifier {
       _latestFrame = frame;
       _latestDistanceMm = frame.distanceMm;
 
-      // Update FPS counter
       _updateFps();
 
-      // Run YOLO object detection
       _detections = await _yoloService.detectObjects(
         imageBytes: frame.imageBytes,
         currentDistanceMm: frame.distanceMm,
       );
 
-      // Trigger haptic alert if in critical zone
       _hapticService.triggerAlert(alertLevel);
 
       notifyListeners();
@@ -170,7 +201,6 @@ class PerceptionController extends ChangeNotifier {
     _connectionStatus = ConnectionStatus.streaming;
     notifyListeners();
 
-    // Run inference loop on camera frames
     _cameraInferenceTimer = Timer.periodic(const Duration(milliseconds: 100), (timer) async {
       if (_connectionStatus != ConnectionStatus.streaming) return;
 
@@ -180,10 +210,52 @@ class PerceptionController extends ChangeNotifier {
       final int simulatedDist = 400 + ((DateTime.now().millisecondsSinceEpoch ~/ 100) % 1500);
       _latestDistanceMm = simulatedDist;
 
-      // Run YOLO detection
       _detections = await _yoloService.detectObjects(
         imageBytes: Uint8List(0),
         currentDistanceMm: simulatedDist,
+      );
+
+      _hapticService.triggerAlert(alertLevel);
+
+      notifyListeners();
+    });
+
+    return true;
+  }
+
+  /// Start interactive hardware simulator mode (NO hardware required)
+  Future<bool> _startSimulatorPerception() async {
+    _connectionStatus = ConnectionStatus.connecting;
+    notifyListeners();
+
+    // Optionally try camera for live video background; if unavailable, that's fine
+    await _cameraService.initialize();
+
+    _connectionStatus = ConnectionStatus.streaming;
+    _latestDistanceMm = (_simulatedDistanceCm * 10).round();
+    notifyListeners();
+
+    // Run at 15 Hz matching physical VL53L5CX sampling rate
+    _simulatorTimer = Timer.periodic(const Duration(milliseconds: 66), (timer) async {
+      if (_connectionStatus != ConnectionStatus.streaming) return;
+
+      _updateFps();
+
+      if (_autoWalk) {
+        _simulatedDistanceCm += _walkDelta;
+        if (_simulatedDistanceCm <= 20.0) {
+          _simulatedDistanceCm = 20.0;
+          _walkDelta = 4.0; // Walk backward
+        } else if (_simulatedDistanceCm >= 260.0) {
+          _simulatedDistanceCm = 260.0;
+          _walkDelta = -4.0; // Walk forward toward obstacle
+        }
+        _latestDistanceMm = (_simulatedDistanceCm * 10).round();
+      }
+
+      _detections = await _yoloService.detectObjects(
+        imageBytes: Uint8List(0),
+        currentDistanceMm: _latestDistanceMm,
       );
 
       _hapticService.triggerAlert(alertLevel);
@@ -214,6 +286,9 @@ class PerceptionController extends ChangeNotifier {
     _cameraInferenceTimer?.cancel();
     _cameraInferenceTimer = null;
 
+    _simulatorTimer?.cancel();
+    _simulatorTimer = null;
+
     if (_inputSource == InputSource.esp32Usb) {
       await _usbService.disconnect();
     } else {
@@ -228,8 +303,6 @@ class PerceptionController extends ChangeNotifier {
     notifyListeners();
   }
 
-  bool _disposed = false;
-
   @override
   void notifyListeners() {
     if (!_disposed) {
@@ -243,6 +316,7 @@ class PerceptionController extends ChangeNotifier {
     _usbFrameSub?.cancel();
     _usbStatusSub?.cancel();
     _cameraInferenceTimer?.cancel();
+    _simulatorTimer?.cancel();
     _usbService.dispose();
     _cameraService.dispose();
     super.dispose();

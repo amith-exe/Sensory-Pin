@@ -5,6 +5,7 @@ import '../../controllers/perception_controller.dart';
 import '../../models/app_config.dart';
 import '../widgets/bounding_box_painter.dart';
 import '../widgets/distance_indicator.dart';
+import '../widgets/simulator_control_panel.dart';
 
 /// Live perception HUD screen streaming video from the ESP32-S3 (or phone camera),
 /// displaying YOLO bounding box predictions and real-time LiDAR proximity warnings.
@@ -21,7 +22,7 @@ class PerceptionHudScreen extends StatelessWidget {
         child: Stack(
           fit: StackFit.expand,
           children: [
-            // 1. Video Layer (USB Stream or Inbuilt Camera)
+            // 1. Video Layer (USB Stream, Inbuilt Camera, or Synthetic Grid)
             _buildVideoLayer(controller),
 
             // 2. YOLO Bounding Box & HUD Painter Overlay
@@ -45,12 +46,20 @@ class PerceptionHudScreen extends StatelessWidget {
               child: _buildTopTelemetryBar(context, controller),
             ),
 
-            // 4. Bottom Distance & Control Bar
+            // 4. Bottom Distance & Control Bar with Simulator Panel
             Positioned(
               bottom: 16,
               left: 16,
               right: 16,
-              child: _buildBottomControlBar(context, controller),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (controller.inputSource == InputSource.simulator)
+                    SimulatorControlPanel(controller: controller),
+                  _buildBottomControlBar(context, controller),
+                ],
+              ),
             ),
           ],
         ),
@@ -76,8 +85,7 @@ class PerceptionHudScreen extends StatelessWidget {
           Icons.usb_rounded,
         );
       }
-    } else {
-      // Inbuilt Phone Camera
+    } else if (controller.inputSource == InputSource.phoneCamera) {
       if (controller.cameraService.isInitialized) {
         return CameraPreview(controller.cameraService.controller!);
       } else {
@@ -86,7 +94,67 @@ class PerceptionHudScreen extends StatelessWidget {
           Icons.camera_alt_rounded,
         );
       }
+    } else {
+      // Simulator Mode: Use camera if available, otherwise high-tech synthetic grid
+      if (controller.cameraService.isInitialized) {
+        return CameraPreview(controller.cameraService.controller!);
+      } else {
+        return _buildSyntheticGrid();
+      }
     }
+  }
+
+  Widget _buildSyntheticGrid() {
+    return Container(
+      decoration: const BoxDecoration(
+        gradient: RadialGradient(
+          center: Alignment.center,
+          radius: 1.0,
+          colors: [
+            Color(0xFF10192A),
+            Color(0xFF080D16),
+          ],
+        ),
+      ),
+      child: Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              Icons.radar_rounded,
+              color: const Color(0xFF00E5FF).withValues(alpha: 0.35),
+              size: 72,
+            ),
+            const SizedBox(height: 12),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+              decoration: BoxDecoration(
+                color: const Color(0xFF00E5FF).withValues(alpha: 0.1),
+                borderRadius: BorderRadius.circular(6),
+                border: Border.all(color: const Color(0xFF00E5FF).withValues(alpha: 0.4)),
+              ),
+              child: const Text(
+                'HARDWARE SIMULATION ACTIVE',
+                style: TextStyle(
+                  color: Color(0xFF00E5FF),
+                  fontSize: 11,
+                  fontWeight: FontWeight.bold,
+                  letterSpacing: 1.5,
+                ),
+              ),
+            ),
+            const SizedBox(height: 8),
+            const Text(
+              'Virtual 8x8 LiDAR depth & YOLO engine running',
+              style: TextStyle(
+                color: Colors.white54,
+                fontSize: 11,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   Widget _buildPlaceholder(String message, IconData icon) {
@@ -209,8 +277,8 @@ class PerceptionHudScreen extends StatelessWidget {
 
         const Spacer(),
 
-        // Flip Camera (If phone camera)
-        if (controller.inputSource == InputSource.phoneCamera)
+        // Flip Camera (If phone camera or simulator)
+        if (controller.cameraService.isInitialized)
           IconButton(
             onPressed: () => controller.flipCamera(),
             icon: const Icon(Icons.flip_camera_android_rounded, color: Colors.white, size: 20),
@@ -247,21 +315,28 @@ class PerceptionHudScreen extends StatelessWidget {
 
         const Spacer(),
 
-        // Source Switch Button (ESP32 USB <-> Phone Camera)
+        // Source Switch Button (ESP32 USB <-> Phone Camera <-> Simulator)
         FloatingActionButton.small(
           heroTag: 'switch_source',
           onPressed: () {
-            final nextSource = controller.inputSource == InputSource.esp32Usb
-                ? InputSource.phoneCamera
-                : InputSource.esp32Usb;
+            InputSource nextSource;
+            if (controller.inputSource == InputSource.esp32Usb) {
+              nextSource = InputSource.phoneCamera;
+            } else if (controller.inputSource == InputSource.phoneCamera) {
+              nextSource = InputSource.simulator;
+            } else {
+              nextSource = InputSource.esp32Usb;
+            }
             controller.setInputSource(nextSource);
           },
           backgroundColor: const Color(0xFF1E2638),
           foregroundColor: const Color(0xFF00E5FF),
           child: Icon(
             controller.inputSource == InputSource.esp32Usb
-                ? Icons.camera_alt_rounded
-                : Icons.usb_rounded,
+                ? Icons.usb_rounded
+                : controller.inputSource == InputSource.phoneCamera
+                    ? Icons.camera_alt_rounded
+                    : Icons.developer_mode_rounded,
             size: 20,
           ),
         ),

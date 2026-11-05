@@ -15,3 +15,4 @@
     <!-- Prolific PL2303 (Vendor ID: 0x067B = 1659) -->
     <usb-device vendor-id="1659" />
 </resources>
+

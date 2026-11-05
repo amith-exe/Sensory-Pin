@@ -22,6 +22,9 @@ Streams synchronized **OV2640 camera frames** and **STMicroelectronics VL53L5CX 
    - **`[CLEAR / SAFE]`** ($> 100\text{ cm}$): Neon Green indicator.
    - **`[CAUTION]`** ($50\text{ cm} - 100\text{ cm}$): Amber indicator + gentle haptic pulse.
    - **`[CRITICAL PROXIMITY]`** ($< 50\text{ cm}$): Rose Red flashing indicator + urgent haptic vibration pulses for blind/visually-impaired users.
+6. **Virtual Hardware Simulator & Test Mode (No Hardware Required!):**
+   - Built specifically for team members or evaluators who do not possess physical hardware.
+   - Includes an interactive floating control panel with an **interactive LiDAR distance slider** (`15 cm` to `300 cm`), quick alert test presets (`35 cm DANGER`, `75 cm CAUTION`, `200 cm SAFE`), and an automated **Auto-Walk Simulation** mode that smoothly oscillates distance to simulate walking toward obstacles and testing haptics!
 
 ---
 
@@ -63,7 +66,8 @@ mobile_app/
 │       │   └── perception_hud_screen.dart # Live video HUD with bounding box overlays
 │       └── widgets/
 │           ├── bounding_box_painter.dart # CustomPainter rendering HUD brackets & tags
-│           └── distance_indicator.dart   # Real-time distance gauge in centimeters
+│           ├── distance_indicator.dart   # Real-time distance gauge in centimeters
+│           └── simulator_control_panel.dart # Interactive virtual distance slider & auto-walk suite
 │
 ├── pubspec.yaml                     # Dependencies (usb_serial, camera, provider)
 └── test/
@@ -113,3 +117,25 @@ The resulting APK will be saved at:
    - Select **ESP32-S3 Stream (Wired USB-OTG)**.
    - Tap **START HARDWARE & PERCEPTION**.
 6. The app will immediately begin streaming live camera frames and displaying the measured LiDAR distance with real-time bounding boxes!
+
+---
+
+## 🧪 Testing Without Hardware (Simulator & Demo Mode)
+
+If you or your team members do **not** have the physical ESP32-S3 or VL53L5CX LiDAR hardware, you can test 100% of the app's features using the built-in **Virtual Hardware Simulator**:
+
+1. Launch the app on your phone (or an Android emulator/desktop).
+2. On the home screen:
+   - Select your YOLO model (**YOLOv8 Nano** or **YOLO26 Nano**).
+   - Under **Select Video & Depth Source**, choose **`Virtual Hardware Simulator (No Hardware)`**.
+   - Tap **START HARDWARE & PERCEPTION**.
+3. In the Perception HUD:
+   - Tap the **SIMULATOR (Hardware Test Suite)** panel at the bottom to expand it.
+   - **Test Distance Proximity Warnings:** Drag the slider from `15 cm` to `300 cm` to observe the HUD color transitions:
+     - Drag to `< 50 cm`: The indicator turns **Flashing Rose Red (`CRITICAL PROXIMITY`)** and haptic vibration pulses actuate.
+     - Drag to `50 - 100 cm`: The indicator turns **Amber (`CAUTION OBSTACLE`)**.
+     - Drag to `> 100 cm`: The indicator turns **Neon Green (`CLEAR PATH`)**.
+   - **Quick Presets:** Tap `[35cm DANGER]`, `[75cm CAUTION]`, or `[200cm SAFE]`.
+   - **Auto-Walk Simulation:** Tap **Start Auto-Walk Simulation** to let the virtual agent walk toward obstacles and retreat automatically while observing dynamic bounding boxes and distance tags.
+   - **Model Testing:** Tap the model pill in the top bar to switch between YOLOv8n and YOLO26n in real time.
+

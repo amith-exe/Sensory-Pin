@@ -23,3 +23,4 @@ class StreamFrame {
 
   bool get hasValidDistance => distanceMm > 0 && distanceMm < 3500;
 }
+
