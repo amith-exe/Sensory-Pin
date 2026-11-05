@@ -1,17 +1,19 @@
 # Sensory-Pin 📌
 
-**Sensory-Pin** is an assistive wearable device designed for real-time spatial awareness, obstacle tracking, and environment perception. It combines an **ESP32-S3** microcontroller, an **8×8 Multizone Time-of-Flight (ToF)** distance sensor (**VL53L5CX**), and PC-side **YOLO vision processing**.
+**Sensory-Pin** is an assistive wearable computing device designed to provide real-time spatial awareness, obstacle tracking, and environment perception for **deaf-blind and visually impaired individuals**.
+
+It pairs a **Freenove ESP32-S3** microcontroller with an **STMicroelectronics VL53L5CX 8×8 Multizone Time-of-Flight (ToF) LiDAR sensor** and an **OV2640 camera**, streaming synchronized depth and video to PC-side **YOLOv8 edge neural vision**.
 
 ---
 
 ## 🚀 Key Features
 
-* **3D Spatial Tracking:** 8×8 multizone matrix (64 distance zones) across a 45° Field of View.
-* **Sub-Zone Centroid Positioning:** Computes real-world 3D millimeter coordinates $(X, Y, Z)$ and direction sectors (`[Top-Left]`, `[Mid-Center]`, etc.).
-* **Freenove ESP32-S3 N16R8 Support:** Pre-configured PlatformIO environment utilizing 16MB Flash, 8MB Octal (OPI) PSRAM, and Hardware USB-Serial/JTAG CDC.
-* **Non-Conflicting Pinout:** Dedicated I2C pins (`GPIO 21` SDA, `GPIO 47` SCL) that avoid camera pins, enabling ToF ranging and OV2640 camera streaming to run simultaneously.
-* **Live ASCII Radar & Telemetry:** Instant visual feedback in the Serial Monitor and terminal.
-* **Dual Computer Vision Integration:** Ready-to-run PC-side listeners for **YOLOv8** and **YOLO26**.
+* **Dual-Core FreeRTOS Architecture:** Core 1 runs the 30+ FPS camera capture loop while Core 0 simultaneously samples the 64-zone ToF LiDAR at 15 Hz without bus collision or latency.
+* **3D Spatial Tracking & Direction:** 8×8 multizone matrix (64 distance zones) across a 45° Field of View with sub-zone centroid tracking (`[LEFT]`, `[CENTER]`, `[RIGHT]`, `[TOP]`, `[BOTTOM]`).
+* **Millimeter-Accurate Proximity Warning HUD:** High-contrast assistive navigation overlay categorizing proximity into Color-Coded Zones (Danger $<50\text{ cm}$, Caution $50-100\text{ cm}$, Safe $>100\text{ cm}$, and Critical Contact $<3\text{ cm}$).
+* **Hardware-Isolated I2C Buses:** OV2640 camera uses internal SCCB on I2C Port 1, leaving I2C Port 0 (`GPIO 21` SDA, `GPIO 47` SCL) dedicated to high-speed 400 kHz ToF communication.
+* **Standalone 8×8 LiDAR Visualizer:** Dedicated 780×620 GUI heatmap visualizer with individual zone distance labels, obstacle crosshair tracking, and range envelope gauges.
+* **One-Click Multi-Firmware Profiles:** PlatformIO configuration supporting Dual-Core, Standalone LiDAR, Single-Core Camera, and Legacy ToF Radar modes.
 
 ---
 
@@ -23,10 +25,11 @@ Sensory-Pin/
 │   └── CODEOWNERS                     # Repository code ownership
 ├── .gitignore                         # Build and cache ignore rules
 ├── LICENSE.md                         # MIT License
-├── README.md                          # Quick start documentation
+├── README.md                          # Quick start & repository overview
 ├── PROJECT_DOCUMENTATION.md           # Comprehensive technical architecture & deep dive
+├── requirements.txt                   # PC Python dependencies
 │
-├── Hard wear/                         # Hardware documentation, tools & firmware
+├── Hardware/                          # Hardware documentation, datasheets & firmware
 │   ├── datasheets/                    # Sensor component datasheets
 │   │   ├── VL53L5CX_Datasheet.pdf
 │   │   └── VL53L5CX_User_Manual.pdf
@@ -34,91 +37,110 @@ Sensory-Pin/
 │   ├── Firmware/                      # PlatformIO firmware project
 │   │   ├── platformio.ini             # PlatformIO build & board configuration
 │   │   ├── PLATFORMIO_USER_GUIDE.md   # Step-by-step flashing & testing guide
-│   │   ├── camera_stream/
-│   │   │   └── camera_stream.ino      # Pure camera streamer for PC YOLO (32+ FPS)
-│   │   ├── dual_camera_lidar/
-│   │   │   └── dual_camera_lidar.ino  # Dual-core Camera + ToF distance streamer (Production)
-│   │   ├── lidar_test/
-│   │   │   └── lidar_test.ino         # Standalone 8x8 LiDAR depth visualizer firmware
-│   │   └── v1_test_wired/
-│   │       └── v1_test_wired.ino      # ToF-only 3D tracking & centroid firmware code
+│   │   │
+│   │   ├── dual_camera_lidar/         # [PRODUCTION] Dual-Core Camera + ToF distance
+│   │   │   └── dual_camera_lidar.ino
+│   │   ├── lidar_test/                # Standalone 8x8 LiDAR testing & heatmap firmware
+│   │   │   └── lidar_test.ino
+│   │   ├── camera_stream/             # Pure camera streamer for PC YOLO (32+ FPS)
+│   │   │   └── camera_stream.ino
+│   │   └── v1_test_wired/             # ToF-only 3D tracking & ASCII radar
+│   │       └── v1_test_wired.ino
 │   │
-│   ├── hard_wear_setup_guide.md       # Camera streamer & YOLO hardware setup guide
-│   └── test_sensor.py                 # PC Python script for live telemetry monitoring
+│   └── hardware_setup_guide.md        # Arduino IDE & ESP32-S3 hardware setup guide
 │
-└── PC-test/                           # PC-side computer vision & visualizer scripts
-    ├── yolo8-code.py                  # Real-time YOLOv8 object detection + assistive HUD
+└── PC-test/                           # PC-side computer vision & visualizer tools
+    ├── yolo8-code.py                  # Real-time YOLOv8 object detection + Assistive HUD
     ├── yolo26-code.py                 # Real-time YOLO26 object detection listener
     ├── lidar_visualizer.py            # Standalone 8x8 LiDAR GUI depth heatmap & range tester
-    └── test_lidar_cli.py              # Terminal-only 8x8 ASCII matrix live tester
+    ├── test_lidar_cli.py              # Terminal-only 8x8 ASCII matrix live tester
+    └── test_sensor.py                 # Standalone Python live test monitor
 ```
 
 ---
 
 ## 🔌 Hardware Wiring
 
-| Sensor Pin (VL53L5CX) | ESP32-S3 Pin | Function |
+| Peripheral / Sensor Pin | ESP32-S3 Pin | Function / Description |
 |---|---|---|
-| **SDA** | **GPIO 21** | I2C Data |
-| **SCL** | **GPIO 47** | I2C Clock (400 kHz Fast Mode) |
-| **VIN / 3V3** | **3V3** | 3.3V Power |
-| **GND** | **GND** | Ground |
-| *(On-board LED)* | **GPIO 2** | Active-high object indicator & status |
+| **VL53L5CX SDA** | **GPIO 21** | I2C Data Line (`Wire` Port 0) |
+| **VL53L5CX SCL** | **GPIO 47** | I2C Clock Line (400 kHz Fast Mode) |
+| **VL53L5CX VCC** | **3V3** | 3.3V Power Supply |
+| **VL53L5CX GND** | **GND** | System Ground |
+| **Status LED** | **GPIO 2** | Proximity Alert Feedback & Heartbeat |
+| **OV2640 SIOD** | **GPIO 4** | Camera SCCB Data (I2C Port 1) |
+| **OV2640 SIOC** | **GPIO 5** | Camera SCCB Clock (I2C Port 1) |
+| **OV2640 XCLK** | **GPIO 15** | Master Camera Clock (20 MHz) |
+| **OV2640 DVP Bus** | **GPIO 11–18, 8–10** | D0–D7, VSYNC, HREF, PCLK |
 
 ---
 
 ## ⚡ Quick Start
 
-### 1. Build and Flash Firmware (PlatformIO)
+### 1. Install PC Dependencies
 
-Open the `Hard wear/Firmware` folder in VS Code with PlatformIO, or run via terminal:
+Install all required Python packages for computer vision, PyTorch inference, and serial communication:
 
 ```powershell
-cd "Hard wear\Firmware"
+pip install -r requirements.txt
+```
+
+---
+
+### 2. Build and Flash Firmware (PlatformIO)
+
+To flash the active dual-core production firmware:
+
+```powershell
+cd "Hardware\Firmware"
 pio run --target upload
 ```
 
-*(See [PLATFORMIO_USER_GUIDE.md](Hard%20wear/Firmware/PLATFORMIO_USER_GUIDE.md) for full instructions).*
+*(Or using uv: `uvx platformio run -d "Hardware\Firmware" --target upload`)*
 
-### 2. Test Real-Time Telemetry
+> [!NOTE]
+> After flashing completes, press the physical **`RST` (Reset)** button on your ESP32-S3 board once to boot into the application.
 
-Run the standalone python monitor to observe live object tracking and the 8×8 ASCII radar:
+---
 
-```powershell
-python "Hard wear\test_sensor.py"
-```
+### 3. Run the Real-Time Assistive Vision HUD
 
-**Example Output:**
-```text
-[TRACK] Dir: [Bottom-Center] | Distance (Z): 1674 mm (167.4 cm)
-        Offset: X=95 mm (Right), Y=446 mm (Down) | Zones: 35
-
-+-----------------------+
-| 8x8 FOV Object Radar  |
-+-----------------------+
-|  .  .  .  .  .  .  .  .  |
-|  .  .  .  .  .  .  .  .  |
-|  .  .  .  .  .  .  .  .  |
-|  .  .  .  .  .  .  .  .  |
-|  .  .  .  .  .  .  .  .  |
-|  .  .  .  .  *  .  *  *  |
-|  .  .  .  *  #  *  *  *  |
-|  *  *  *  *  *  *  *  *  |
-+-----------------------+
-Legend: [#] Center  [*] Object  [.] Clear
-```
-
-### 3. Run YOLO Vision Streamers
-
-Follow the instructions in [hard_wear_setup_guide.md](Hard%20wear/hard_wear_setup_guide.md) to stream video frames to the PC and run YOLO object detection:
+Launch the real-time YOLOv8 object detection stream with integrated LiDAR proximity HUD:
 
 ```powershell
 python "PC-test\yolo8-code.py"
 ```
+
+* **Keyboard Controls:** Press **`f`** to toggle full screen, **`q`** to quit.
+
+---
+
+### 4. Run the Standalone LiDAR Testing Visualizer
+
+To test the VL53L5CX sensor range ($30\text{ mm}$ to $3500\text{ mm}$), $8\times 8$ matrix heatmap, and obstacle crosshair tracking without camera overhead:
+
+1. In `Hardware/Firmware/platformio.ini`, set `src_dir = lidar_test`.
+2. Upload the firmware to the board.
+3. Run the visualizer:
+   ```powershell
+   python "PC-test\lidar_visualizer.py"
+   ```
+* **Keyboard Controls:** Press **`r`** to reset min/max range test records, **`q`** to quit.
+
+---
+
+## 📖 In-Depth Technical Documentation
+
+For the complete technical breakdown of:
+* The Dual-Core FreeRTOS scheduling and atomic synchronization
+* How the I2C port collision and camera low-FPS issues were resolved
+* Near-field ($<3\text{ cm}$) optical dead zone physics and solutions
+* Millimeter coordinate transformation and sub-zone centroid mathematics
+
+👉 **Read [`PROJECT_DOCUMENTATION.md`](PROJECT_DOCUMENTATION.md)**.
 
 ---
 
 ## 📄 License
 
 This project is licensed under the MIT License - see [LICENSE.md](LICENSE.md) for details.
-

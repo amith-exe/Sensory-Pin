@@ -29,27 +29,35 @@ This guide documents the complete hardware setup, PlatformIO configuration, firm
 ```text
 Sensory-Pin/
 │
-├── Hard wear/
-│   ├── test_sensor.py                 <-- Standalone Python live test monitor
-│   ├── hard_wear_setup_guide.md       <-- Camera & YOLO reference guide
+├── Hardware/
+│   ├── datasheets/                    <-- Sensor component datasheets
+│   ├── hardware_setup_guide.md        <-- Camera & YOLO reference guide
 │   │
 │   └── Firmware/
 │       ├── platformio.ini             <-- PlatformIO configuration file
 │       ├── PLATFORMIO_USER_GUIDE.md   <-- This manual
 │       │
-│       ├── camera_stream/
-│       │   └── camera_stream.ino      <-- Pure Camera streamer for YOLO (4-byte header)
 │       ├── dual_camera_lidar/
-│       │   └── dual_camera_lidar.ino  <-- Dual-Core Camera + ToF distance (6-byte header)
+│       │   └── dual_camera_lidar.ino  <-- Dual-Core Camera + ToF distance (Production)
+│       ├── lidar_test/
+│       │   └── lidar_test.ino         <-- Standalone 8x8 LiDAR testing firmware
+│       ├── camera_stream/
+│       │   └── camera_stream.ino      <-- Pure Camera streamer for YOLO (32+ FPS)
 │       └── v1_test_wired/
 │           └── v1_test_wired.ino      <-- ToF-only 3D tracking & ASCII radar
+│
+└── PC-test/                           <-- PC-side Python visualizers & detectors
+    ├── yolo8-code.py                  <-- Real-time YOLOv8 object detection + HUD
+    ├── lidar_visualizer.py            <-- 8x8 LiDAR interactive depth visualizer
+    ├── test_lidar_cli.py              <-- CLI 8x8 matrix tester
+    └── test_sensor.py                 <-- Standalone Python live test monitor
 ```
 
 ---
 
 ## 3. The `platformio.ini` Configuration Explained
 
-The `platformio.ini` file located at `Hard wear/Firmware/platformio.ini` contains the build rules:
+The `platformio.ini` file located at `Hardware/Firmware/platformio.ini` contains the build rules:
 
 ```ini
 [platformio]
@@ -105,7 +113,7 @@ lib_deps =
 1. **Open the Firmware Folder:**
    * Open VS Code / Antigravity IDE.
    * Go to **File → Open Folder...** and select:
-     `c:\Users\amith\OneDrive\Documents\STUDY\minor\project\Sensory-Pin\Hard wear\Firmware`
+     `Hardware/Firmware`
 2. **Plug in your ESP32-S3:**
    * Use a reliable USB-C **data** cable.
    * Plug into the port labeled **USB** (or UART).
@@ -117,13 +125,13 @@ lib_deps =
    * PlatformIO will automatically detect your COM port (e.g. `COM7`), erase flash, and write the binary.
 5. **Open Serial Monitor:**
    * In the bottom blue toolbar, click the **Plug icon `[🔌]`** (`PlatformIO: Serial Monitor`).
-   * Ensure the baud rate is set to **`115200`**.
+   * Ensure the baud rate matches `platformio.ini` (`921600` or `115200`).
 
 ---
 
 ### Method B: Using Terminal / PowerShell
 
-Open PowerShell in the `Hard wear/Firmware` folder and run:
+Open PowerShell in the `Hardware/Firmware` folder and run:
 
 1. **Compile the code:**
    ```powershell
@@ -139,16 +147,16 @@ Open PowerShell in the `Hard wear/Firmware` folder and run:
 
 3. **Start Serial Monitor:**
    ```powershell
-   pio device monitor -b 115200
+   pio device monitor -b 921600
    ```
 
 ---
 
 ### Method C: Using the Standalone Python Test Script
 
-In the project root, a dedicated python script is provided:
+In the project root, run the test script:
 ```powershell
-python "Hard wear\test_sensor.py"
+python "PC-test\test_sensor.py"
 ```
 * Auto-detects the active ESP32 COM port (`COM9` or `COM7`).
 * Streams live telemetry and ASCII radar directly into your PowerShell window.

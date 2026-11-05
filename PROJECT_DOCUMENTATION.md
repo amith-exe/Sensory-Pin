@@ -122,7 +122,7 @@ By packing distance metadata directly into the image header, the PC receives per
 
 ## 📂 Firmware Options in PlatformIO
 
-The project configuration in `Hard wear/Firmware/platformio.ini` allows switching between 4 firmware targets by changing `src_dir`:
+The project configuration in `Hardware/Firmware/platformio.ini` allows switching between 4 firmware targets by changing `src_dir`:
 
 ```ini
 [platformio]
@@ -191,7 +191,7 @@ src_dir = dual_camera_lidar
 
 ### To Flash Dual-Core Firmware:
 ```powershell
-uvx platformio run -d "Hard wear\Firmware" --target upload --upload-port COM7
+uvx platformio run -d "Hardware\Firmware" --target upload --upload-port COM7
 ```
 *(Press `RST` once on the ESP32-S3 board after flashing completes).*
 
@@ -211,3 +211,4 @@ python "PC-test\lidar_visualizer.py"
 1. **Haptic Actuator Grid:** Connect a 3×3 ERM vibration motor matrix to translate the 8×8 LiDAR sectors directly to tactile sensations on the user's chest or belt.
 2. **Audio Spatializer:** Generate 3D binaural directional audio tones (Left ear vs. Right ear pitch) indicating obstacle bearing and proximity.
 3. **On-Device Edge Inference:** Deploy quantized INT8 YOLO models directly onto ESP32-S3 Octal PSRAM using the ESP-NN vector acceleration instructions.
+
