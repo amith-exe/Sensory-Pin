@@ -35,4 +35,5 @@ Desktop.ini
 .flutter-plugins*
 **/build/
 *.iml
+*.apk
 
