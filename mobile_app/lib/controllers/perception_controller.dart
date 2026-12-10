@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:camera/camera.dart';
 import 'package:flutter/foundation.dart';
 import '../models/app_config.dart';
 import '../models/stream_frame.dart';
@@ -9,8 +10,8 @@ import '../services/yolo_service.dart';
 import '../services/haptic_service.dart';
 
 /// Central state controller orchestrating the perception pipeline,
-/// USB OTG streaming, phone camera fallbacks, interactive simulator mode,
-/// and YOLO model execution.
+/// USB OTG streaming, phone camera live YOLO inference, interactive simulator mode,
+/// and haptic proximity feedback.
 class PerceptionController extends ChangeNotifier {
   final UsbStreamService _usbService = UsbStreamService();
   final PhoneCameraService _cameraService = PhoneCameraService();
@@ -21,6 +22,7 @@ class PerceptionController extends ChangeNotifier {
   InputSource get inputSource => _inputSource;
 
   YoloModelType get activeModel => _yoloService.activeModel;
+  bool get isModelLoaded => _yoloService.isModelLoaded;
 
   ConnectionStatus _connectionStatus = ConnectionStatus.disconnected;
   ConnectionStatus get connectionStatus => _connectionStatus;
@@ -30,7 +32,8 @@ class PerceptionController extends ChangeNotifier {
 
   int _latestDistanceMm = 0;
   int get latestDistanceMm => _latestDistanceMm;
-  double get latestDistanceCm => _latestDistanceMm > 0 ? _latestDistanceMm / 10.0 : 0.0;
+  double get latestDistanceCm =>
+      _latestDistanceMm > 0 ? _latestDistanceMm / 10.0 : 0.0;
   AlertLevel get alertLevel => AlertLevel.fromDistanceMm(_latestDistanceMm);
 
   List<DetectionResult> _detections = [];
@@ -63,21 +66,24 @@ class PerceptionController extends ChangeNotifier {
 
   StreamSubscription<StreamFrame>? _usbFrameSub;
   StreamSubscription<ConnectionStatus>? _usbStatusSub;
-  Timer? _cameraInferenceTimer;
   Timer? _simulatorTimer;
 
+  Future<void>? _initFuture;
+  bool _isInferencing = false;
   bool _disposed = false;
 
   PerceptionController() {
-    _initServices();
+    _initFuture = _initServices();
   }
 
   Future<void> _initServices() async {
     await _yoloService.initialize();
+    notifyListeners();
   }
 
   /// Change active YOLO model (YOLOv8n vs YOLO26n)
   Future<void> setYoloModel(YoloModelType model) async {
+    await (_initFuture ?? Future.value());
     await _yoloService.switchModel(model);
     notifyListeners();
   }
@@ -85,7 +91,7 @@ class PerceptionController extends ChangeNotifier {
   /// Switch input source between ESP32-S3 USB, Phone camera, and Simulator
   Future<void> setInputSource(InputSource source) async {
     if (_inputSource == source) return;
-    
+
     final bool wasRunning = isRunning;
     if (wasRunning) {
       await stopPerception();
@@ -101,7 +107,10 @@ class PerceptionController extends ChangeNotifier {
 
   /// Toggle between front and back camera (when camera is active)
   Future<void> flipCamera() async {
-    if (_inputSource == InputSource.phoneCamera || _inputSource == InputSource.simulator) {
+    if (_inputSource == InputSource.phoneCamera ||
+        _inputSource == InputSource.simulator) {
+      _detections = [];
+      notifyListeners();
       await _cameraService.switchCamera();
       notifyListeners();
     }
@@ -135,9 +144,14 @@ class PerceptionController extends ChangeNotifier {
 
   /// Start the perception engine
   Future<bool> startPerception() async {
+    await (_initFuture ?? Future.value());
+
     _errorMessage = null;
+    _detections = [];
+    _latestDistanceMm = 0;
     _frameCount = 0;
     _fpsStartTime = DateTime.now();
+    _isInferencing = false;
 
     if (_inputSource == InputSource.esp32Usb) {
       return await _startUsbPerception();
@@ -160,86 +174,118 @@ class PerceptionController extends ChangeNotifier {
 
     final bool connected = await _usbService.connect();
     if (!connected) {
-      _errorMessage = "Could not connect to ESP32-S3. Please ensure USB-OTG cable is connected.";
+      _errorMessage =
+          "Could not connect to ESP32-S3. Please ensure USB-OTG cable is connected.";
       _connectionStatus = ConnectionStatus.error;
       notifyListeners();
       return false;
     }
 
-    _usbFrameSub = _usbService.frameStream.listen((frame) async {
+    _usbFrameSub = _usbService.frameStream.listen((frame) {
       _latestFrame = frame;
       _latestDistanceMm = frame.distanceMm;
-
-      _updateFps();
-
-      _detections = await _yoloService.detectObjects(
-        imageBytes: frame.imageBytes,
-        currentDistanceMm: frame.distanceMm,
-      );
-
       _hapticService.triggerAlert(alertLevel);
 
-      notifyListeners();
+      if (!_isInferencing) {
+        _runUsbJpegInference(frame.imageBytes, frame.distanceMm);
+      } else {
+        notifyListeners();
+      }
     });
 
     return true;
   }
 
-  /// Start phone camera perception
+  Future<void> _runUsbJpegInference(Uint8List jpegBytes, int distanceMm) async {
+    _isInferencing = true;
+    try {
+      final results = await _yoloService.detectFromJpeg(
+        jpegBytes,
+        currentDistanceMm: distanceMm,
+      );
+      if (!_disposed && _connectionStatus == ConnectionStatus.streaming) {
+        _detections = results;
+        _updateFps();
+        notifyListeners();
+      }
+    } finally {
+      _isInferencing = false;
+    }
+  }
+
+  /// Start phone camera perception with real on-device ONNX YOLO inference
   Future<bool> _startCameraPerception() async {
     _connectionStatus = ConnectionStatus.connecting;
     notifyListeners();
 
     final bool initialized = await _cameraService.initialize();
     if (!initialized) {
-      _errorMessage = "Camera permission denied or no camera device available.";
+      _errorMessage =
+          "Camera permission denied or no camera device available.";
       _connectionStatus = ConnectionStatus.error;
       notifyListeners();
       return false;
     }
 
+    _latestDistanceMm = 0; // Camera-only mode has no physical LiDAR sensor
     _connectionStatus = ConnectionStatus.streaming;
     notifyListeners();
 
-    _cameraInferenceTimer = Timer.periodic(const Duration(milliseconds: 100), (timer) async {
-      if (_connectionStatus != ConnectionStatus.streaming) return;
-
-      _updateFps();
-
-      // Simulated mock distance for camera testing (cycles between 40cm and 180cm)
-      final int simulatedDist = 400 + ((DateTime.now().millisecondsSinceEpoch ~/ 100) % 1500);
-      _latestDistanceMm = simulatedDist;
-
-      _detections = await _yoloService.detectObjects(
-        imageBytes: Uint8List(0),
-        currentDistanceMm: simulatedDist,
-      );
-
-      _hapticService.triggerAlert(alertLevel);
-
-      notifyListeners();
-    });
-
+    await _cameraService.startImageStream(_onCameraFrame);
     return true;
   }
 
-  /// Start interactive hardware simulator mode (NO hardware required)
+  void _onCameraFrame(CameraImage image) {
+    if (_disposed ||
+        _connectionStatus != ConnectionStatus.streaming ||
+        _isInferencing) {
+      return;
+    }
+
+    _isInferencing = true;
+    final int rotationDegrees = _cameraService.getInferenceRotationDegrees();
+    final bool mirrorHorizontal = _cameraService.isFrontCamera;
+    final int? distanceMm =
+        _inputSource == InputSource.simulator ? _latestDistanceMm : null;
+
+    _yoloService
+        .detectFromCameraImage(
+      image,
+      rotationDegrees: rotationDegrees,
+      mirrorHorizontal: mirrorHorizontal,
+      currentDistanceMm: distanceMm,
+    )
+        .then((results) {
+      if (!_disposed && _connectionStatus == ConnectionStatus.streaming) {
+        _detections = results;
+        _updateFps();
+        notifyListeners();
+      }
+    }).whenComplete(() {
+      _isInferencing = false;
+    });
+  }
+
+  /// Start interactive hardware simulator mode (NO ESP32 hardware required)
   Future<bool> _startSimulatorPerception() async {
     _connectionStatus = ConnectionStatus.connecting;
     notifyListeners();
 
-    // Optionally try camera for live video background; if unavailable, that's fine
+    // Use real device camera + real YOLO if available; synthetic grid fallback otherwise
     await _cameraService.initialize();
 
     _connectionStatus = ConnectionStatus.streaming;
     _latestDistanceMm = (_simulatedDistanceCm * 10).round();
     notifyListeners();
 
-    // Run at 15 Hz matching physical VL53L5CX sampling rate
-    _simulatorTimer = Timer.periodic(const Duration(milliseconds: 66), (timer) async {
-      if (_connectionStatus != ConnectionStatus.streaming) return;
+    if (_cameraService.isInitialized) {
+      await _cameraService.startImageStream(_onCameraFrame);
+    }
 
-      _updateFps();
+    // Run distance telemetry / auto-walk at 15 Hz matching VL53L5CX sampling rate
+    _simulatorTimer =
+        Timer.periodic(const Duration(milliseconds: 66), (timer) {
+      if (_connectionStatus != ConnectionStatus.streaming) return;
 
       if (_autoWalk) {
         _simulatedDistanceCm += _walkDelta;
@@ -253,13 +299,13 @@ class PerceptionController extends ChangeNotifier {
         _latestDistanceMm = (_simulatedDistanceCm * 10).round();
       }
 
-      _detections = await _yoloService.detectObjects(
-        imageBytes: Uint8List(0),
-        currentDistanceMm: _latestDistanceMm,
-      );
+      if (!_cameraService.isInitialized) {
+        _updateFps();
+        _detections =
+            _yoloService.generateSimulatorFallbackDetections(_latestDistanceMm);
+      }
 
       _hapticService.triggerAlert(alertLevel);
-
       notifyListeners();
     });
 
@@ -283,9 +329,6 @@ class PerceptionController extends ChangeNotifier {
     await _usbStatusSub?.cancel();
     _usbStatusSub = null;
 
-    _cameraInferenceTimer?.cancel();
-    _cameraInferenceTimer = null;
-
     _simulatorTimer?.cancel();
     _simulatorTimer = null;
 
@@ -295,6 +338,7 @@ class PerceptionController extends ChangeNotifier {
       await _cameraService.dispose();
     }
 
+    _isInferencing = false;
     _connectionStatus = ConnectionStatus.disconnected;
     _latestFrame = null;
     _latestDistanceMm = 0;
@@ -315,10 +359,10 @@ class PerceptionController extends ChangeNotifier {
     _disposed = true;
     _usbFrameSub?.cancel();
     _usbStatusSub?.cancel();
-    _cameraInferenceTimer?.cancel();
     _simulatorTimer?.cancel();
     _usbService.dispose();
     _cameraService.dispose();
+    _yoloService.dispose();
     super.dispose();
   }
 }

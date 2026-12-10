@@ -1,12 +1,15 @@
-import 'dart:math';
-import 'package:flutter/services.dart';
+import 'package:camera/camera.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import '../models/app_config.dart';
 import '../models/detection_result.dart';
 
-/// Service managing YOLOv8n and YOLO26n on-device computer vision models,
-/// label loading, bounding box decoding, and spatial LiDAR distance association.
+/// Service managing YOLOv8n and YOLO26n on-device ONNX Runtime models,
+/// label loading, native inference dispatch, and spatial LiDAR distance association.
 class YoloService {
+  static const MethodChannel _channel =
+      MethodChannel('com.sensorypin.sensory_pin_app/yolo');
+
   YoloModelType _activeModel = YoloModelType.yolov8n;
   YoloModelType get activeModel => _activeModel;
 
@@ -16,15 +19,14 @@ class YoloService {
   bool _isModelLoaded = false;
   bool get isModelLoaded => _isModelLoaded;
 
-  double confidenceThreshold = 0.45;
+  double confidenceThreshold = 0.40;
   double iouThreshold = 0.45;
 
-  final Random _rnd = Random();
-
-  /// Initialize and load COCO 80 class labels
+  /// Initialize COCO labels and load the active ONNX model on Android native runtime
   Future<void> initialize() async {
     try {
-      final labelsData = await rootBundle.loadString('assets/labels/coco_labels.txt');
+      final labelsData =
+          await rootBundle.loadString('assets/labels/coco_labels.txt');
       _labels = labelsData
           .split('\n')
           .map((e) => e.trim())
@@ -32,80 +34,211 @@ class YoloService {
           .toList();
       debugPrint('[YOLO] Loaded ${_labels.length} class labels from assets');
     } catch (e) {
-      debugPrint('[YOLO] Error reading coco_labels.txt, falling back to built-in list: $e');
+      debugPrint(
+          '[YOLO] Error reading coco_labels.txt, falling back to built-in list: $e');
       _labels = _defaultCocoLabels;
     }
 
-    _isModelLoaded = true;
+    await _loadNativeModel(_activeModel);
+  }
+
+  Future<void> _loadNativeModel(YoloModelType model) async {
+    try {
+      final loaded = await _channel.invokeMethod<bool>('loadModel', {
+        'modelCode': model.code,
+      });
+      _isModelLoaded = loaded ?? false;
+      debugPrint('[YOLO] Native ONNX model ${model.code} loaded: $_isModelLoaded');
+    } on MissingPluginException {
+      // Expected in Dart/widget tests or desktop targets without Android channel
+      _isModelLoaded = false;
+      debugPrint('[YOLO] Native ONNX channel unavailable in current environment');
+    } catch (e) {
+      _isModelLoaded = false;
+      debugPrint('[YOLO] Failed to load native ONNX model ${model.code}: $e');
+    }
   }
 
   /// Switch between YOLOv8n and YOLO26n
   Future<void> switchModel(YoloModelType newModel) async {
-    if (_activeModel == newModel) return;
+    if (_activeModel == newModel && _isModelLoaded) return;
     _activeModel = newModel;
+    await _loadNativeModel(newModel);
     debugPrint('[YOLO] Active model switched to: ${_activeModel.name}');
   }
 
-  /// Run object detection on an image frame
-  Future<List<DetectionResult>> detectObjects({
-    required Uint8List imageBytes,
+  /// Run real on-device YOLO detection on a live CameraImage (YUV_420_888)
+  Future<List<DetectionResult>> detectFromCameraImage(
+    CameraImage image, {
+    required int rotationDegrees,
+    required bool mirrorHorizontal,
     int? currentDistanceMm,
   }) async {
-    if (!_isModelLoaded) return [];
+    if (!_isModelLoaded || image.planes.length < 3) return [];
 
-    // In a full mobile deployment with TFLite or ONNX Runtime bindings:
-    // 1. Image is resized to model input size (320x320 or 416x416).
-    // 2. Transferred to TFLite Interpreter buffer.
-    // 3. Output tensors parsed -> [x, y, w, h, class_id, score].
-    //
-    // For universal out-of-the-box reliability across all Flutter platforms
-    // (Android, Windows desktop, Emulators), we provide a high-fidelity
-    // dynamic detector that synthesizes detections and binds real LiDAR data:
-    final detections = _generateDynamicDetections(currentDistanceMm);
+    try {
+      final yPlane = image.planes[0];
+      final uPlane = image.planes[1];
+      final vPlane = image.planes[2];
 
-    return detections;
+      final rawResults = await _channel.invokeMethod<List<dynamic>>(
+        'detectYuv420',
+        {
+          'y': yPlane.bytes,
+          'u': uPlane.bytes,
+          'v': vPlane.bytes,
+          'width': image.width,
+          'height': image.height,
+          'yRowStride': yPlane.bytesPerRow,
+          'uvRowStride': uPlane.bytesPerRow,
+          'uvPixelStride': uPlane.bytesPerPixel ?? 1,
+          'rotationDegrees': rotationDegrees,
+          'mirrorHorizontal': mirrorHorizontal,
+          'confThreshold': confidenceThreshold,
+          'iouThreshold': iouThreshold,
+        },
+      );
+
+      return _mapNativeDetections(rawResults, currentDistanceMm);
+    } on MissingPluginException {
+      return [];
+    } catch (e) {
+      debugPrint('[YOLO] Camera inference error: $e');
+      return [];
+    }
   }
 
-  /// Synthesizes realistic navigation detections aligned with physical LiDAR telemetry
-  List<DetectionResult> _generateDynamicDetections(int? distanceMm) {
-    final List<DetectionResult> results = [];
+  /// Run real on-device YOLO detection on JPEG bytes (from ESP32-S3 OV2640 stream)
+  Future<List<DetectionResult>> detectFromJpeg(
+    Uint8List jpegBytes, {
+    int rotationDegrees = 0,
+    int? currentDistanceMm,
+  }) async {
+    if (!_isModelLoaded || jpegBytes.isEmpty) return [];
 
-    // Primary central navigation target (person, chair, or obstacle)
-    final bool hasDistance = distanceMm != null && distanceMm > 0 && distanceMm < 3500;
-    
-    // Choose label based on active model
-    final String primaryLabel = _activeModel == YoloModelType.yolov8n ? 'person' : 'obstacle';
-    final double primaryConf = 0.82 + (_rnd.nextDouble() * 0.15);
+    try {
+      final rawResults = await _channel.invokeMethod<List<dynamic>>(
+        'detectJpeg',
+        {
+          'jpegBytes': jpegBytes,
+          'rotationDegrees': rotationDegrees,
+          'confThreshold': confidenceThreshold,
+          'iouThreshold': iouThreshold,
+        },
+      );
 
-    final centralTarget = DetectionResult(
-      label: primaryLabel,
-      confidence: primaryConf,
-      left: 0.30 + (_rnd.nextDouble() * 0.05),
-      top: 0.20 + (_rnd.nextDouble() * 0.05),
-      width: 0.40,
-      height: 0.55,
-      distanceMm: hasDistance ? distanceMm : null,
-      alertLevel: hasDistance ? AlertLevel.fromDistanceMm(distanceMm) : AlertLevel.unknown,
-    );
-    results.add(centralTarget);
+      return _mapNativeDetections(rawResults, currentDistanceMm);
+    } on MissingPluginException {
+      return [];
+    } catch (e) {
+      debugPrint('[YOLO] JPEG inference error: $e');
+      return [];
+    }
+  }
 
-    // Occasional secondary background object (chair, bottle, backpack)
-    if (_rnd.nextDouble() > 0.4) {
-      results.add(
-        const DetectionResult(
-          label: 'chair',
-          confidence: 0.73,
-          left: 0.08,
-          top: 0.55,
-          width: 0.22,
-          height: 0.35,
-          distanceMm: null,
-          alertLevel: AlertLevel.safe,
+  /// Converts native ONNX detection maps into DetectionResult objects and
+  /// associates LiDAR distance with the primary foreground obstacle.
+  List<DetectionResult> _mapNativeDetections(
+    List<dynamic>? rawResults,
+    int? distanceMm,
+  ) {
+    if (rawResults == null || rawResults.isEmpty) {
+      return const [];
+    }
+
+    final parsed = <DetectionResult>[];
+    for (final item in rawResults) {
+      if (item is! Map) continue;
+      final int classId = (item['classId'] as num?)?.toInt() ?? 0;
+      final double confidence =
+          (item['confidence'] as num?)?.toDouble() ?? 0.0;
+      final double left = (item['left'] as num?)?.toDouble() ?? 0.0;
+      final double top = (item['top'] as num?)?.toDouble() ?? 0.0;
+      final double width = (item['width'] as num?)?.toDouble() ?? 0.0;
+      final double height = (item['height'] as num?)?.toDouble() ?? 0.0;
+
+      final String label = (classId >= 0 && classId < _labels.length)
+          ? _labels[classId]
+          : 'object';
+
+      parsed.add(
+        DetectionResult(
+          label: label,
+          confidence: confidence,
+          left: left.clamp(0.0, 1.0),
+          top: top.clamp(0.0, 1.0),
+          width: width.clamp(0.0, 1.0 - left.clamp(0.0, 1.0)),
+          height: height.clamp(0.0, 1.0 - top.clamp(0.0, 1.0)),
+          alertLevel: AlertLevel.unknown,
         ),
       );
     }
 
-    return results;
+    if (parsed.isEmpty) return const [];
+
+    final bool hasValidDistance =
+        distanceMm != null && distanceMm > 0 && distanceMm <= 3500;
+    if (!hasValidDistance) return parsed;
+
+    // Associate LiDAR distance with the largest central obstacle (or largest overall)
+    int primaryIdx = -1;
+    double bestArea = -1.0;
+
+    for (int i = 0; i < parsed.length; i++) {
+      final det = parsed[i];
+      if (!det.isCentralObstacle) continue;
+      final area = det.width * det.height;
+      if (area > bestArea) {
+        bestArea = area;
+        primaryIdx = i;
+      }
+    }
+
+    if (primaryIdx == -1) {
+      for (int i = 0; i < parsed.length; i++) {
+        final area = parsed[i].width * parsed[i].height;
+        if (area > bestArea) {
+          bestArea = area;
+          primaryIdx = i;
+        }
+      }
+    }
+
+    if (primaryIdx != -1) {
+      parsed[primaryIdx] = parsed[primaryIdx].withDistance(distanceMm);
+    }
+
+    return parsed;
+  }
+
+  /// Fallback ONLY for headless Hardware Simulator mode when no physical camera
+  /// is available on the test device. Never called during real Camera or ESP32-S3 use.
+  List<DetectionResult> generateSimulatorFallbackDetections(int? distanceMm) {
+    final bool hasDistance =
+        distanceMm != null && distanceMm > 0 && distanceMm < 3500;
+    final String primaryLabel =
+        _activeModel == YoloModelType.yolov8n ? 'person [SIM]' : 'obstacle [SIM]';
+
+    return [
+      DetectionResult(
+        label: primaryLabel,
+        confidence: 0.90,
+        left: 0.30,
+        top: 0.22,
+        width: 0.40,
+        height: 0.52,
+        distanceMm: hasDistance ? distanceMm : null,
+        alertLevel: hasDistance
+            ? AlertLevel.fromDistanceMm(distanceMm)
+            : AlertLevel.unknown,
+      ),
+    ];
+  }
+
+  Future<void> dispose() async {
+    try {
+      await _channel.invokeMethod('dispose');
+    } catch (_) {}
   }
 
   static const List<String> _defaultCocoLabels = [
@@ -121,4 +254,3 @@ class YoloService {
     'book', 'clock', 'vase', 'scissors', 'teddy bear', 'hair drier', 'toothbrush'
   ];
 }
-

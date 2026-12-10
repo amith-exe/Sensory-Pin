@@ -8,7 +8,7 @@ import '../widgets/distance_indicator.dart';
 import '../widgets/simulator_control_panel.dart';
 
 /// Live perception HUD screen streaming video from the ESP32-S3 (or phone camera),
-/// displaying YOLO bounding box predictions and real-time LiDAR proximity warnings.
+/// displaying real-time ONNX YOLO bounding box predictions and LiDAR proximity warnings.
 class PerceptionHudScreen extends StatelessWidget {
   const PerceptionHudScreen({super.key});
 
@@ -22,23 +22,10 @@ class PerceptionHudScreen extends StatelessWidget {
         child: Stack(
           fit: StackFit.expand,
           children: [
-            // 1. Video Layer (USB Stream, Inbuilt Camera, or Synthetic Grid)
-            _buildVideoLayer(controller),
+            // 1. Video + Synchronized YOLO Bounding Box Layer
+            _buildVideoWithOverlay(controller),
 
-            // 2. YOLO Bounding Box & HUD Painter Overlay
-            LayoutBuilder(
-              builder: (context, constraints) {
-                return CustomPaint(
-                  size: Size(constraints.maxWidth, constraints.maxHeight),
-                  painter: BoundingBoxPainter(
-                    detections: controller.detections,
-                    frameSize: Size(constraints.maxWidth, constraints.maxHeight),
-                  ),
-                );
-              },
-            ),
-
-            // 3. Top Telemetry & Control Bar
+            // 2. Top Telemetry & Control Bar
             Positioned(
               top: 12,
               left: 12,
@@ -46,7 +33,7 @@ class PerceptionHudScreen extends StatelessWidget {
               child: _buildTopTelemetryBar(context, controller),
             ),
 
-            // 4. Bottom Distance & Control Bar with Simulator Panel
+            // 3. Bottom Distance & Control Bar with Simulator Panel
             Positioned(
               bottom: 16,
               left: 16,
@@ -67,16 +54,42 @@ class PerceptionHudScreen extends StatelessWidget {
     );
   }
 
-  Widget _buildVideoLayer(PerceptionController controller) {
+  Widget _buildDetectionOverlay(PerceptionController controller) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        return CustomPaint(
+          size: Size(constraints.maxWidth, constraints.maxHeight),
+          painter: BoundingBoxPainter(
+            detections: controller.detections,
+            frameSize: Size(constraints.maxWidth, constraints.maxHeight),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildVideoWithOverlay(PerceptionController controller) {
     if (controller.inputSource == InputSource.esp32Usb) {
-      if (controller.latestFrame != null && controller.latestFrame!.imageBytes.isNotEmpty) {
-        return Image.memory(
-          controller.latestFrame!.imageBytes,
-          gaplessPlayback: true,
-          fit: BoxFit.cover,
-          errorBuilder: (ctx, err, stack) => _buildPlaceholder(
-            'Stream decode error',
-            Icons.broken_image_rounded,
+      if (controller.latestFrame != null &&
+          controller.latestFrame!.imageBytes.isNotEmpty) {
+        return Center(
+          child: AspectRatio(
+            aspectRatio: 4 / 3,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                Image.memory(
+                  controller.latestFrame!.imageBytes,
+                  gaplessPlayback: true,
+                  fit: BoxFit.fill,
+                  errorBuilder: (ctx, err, stack) => _buildPlaceholder(
+                    'Stream decode error',
+                    Icons.broken_image_rounded,
+                  ),
+                ),
+                _buildDetectionOverlay(controller),
+              ],
+            ),
           ),
         );
       } else {
@@ -87,7 +100,12 @@ class PerceptionHudScreen extends StatelessWidget {
       }
     } else if (controller.inputSource == InputSource.phoneCamera) {
       if (controller.cameraService.isInitialized) {
-        return CameraPreview(controller.cameraService.controller!);
+        return Center(
+          child: CameraPreview(
+            controller.cameraService.controller!,
+            child: _buildDetectionOverlay(controller),
+          ),
+        );
       } else {
         return _buildPlaceholder(
           'Initializing Device Camera...',
@@ -95,11 +113,22 @@ class PerceptionHudScreen extends StatelessWidget {
         );
       }
     } else {
-      // Simulator Mode: Use camera if available, otherwise high-tech synthetic grid
+      // Simulator Mode: Use camera + real YOLO if available, otherwise synthetic radar grid
       if (controller.cameraService.isInitialized) {
-        return CameraPreview(controller.cameraService.controller!);
+        return Center(
+          child: CameraPreview(
+            controller.cameraService.controller!,
+            child: _buildDetectionOverlay(controller),
+          ),
+        );
       } else {
-        return _buildSyntheticGrid();
+        return Stack(
+          fit: StackFit.expand,
+          children: [
+            _buildSyntheticGrid(),
+            _buildDetectionOverlay(controller),
+          ],
+        );
       }
     }
   }
@@ -131,7 +160,9 @@ class PerceptionHudScreen extends StatelessWidget {
               decoration: BoxDecoration(
                 color: const Color(0xFF00E5FF).withValues(alpha: 0.1),
                 borderRadius: BorderRadius.circular(6),
-                border: Border.all(color: const Color(0xFF00E5FF).withValues(alpha: 0.4)),
+                border: Border.all(
+                  color: const Color(0xFF00E5FF).withValues(alpha: 0.4),
+                ),
               ),
               child: const Text(
                 'HARDWARE SIMULATION ACTIVE',
@@ -164,7 +195,8 @@ class PerceptionHudScreen extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, color: const Color(0xFF00E5FF).withValues(alpha: 0.6), size: 48),
+            Icon(icon,
+                color: const Color(0xFF00E5FF).withValues(alpha: 0.6), size: 48),
             const SizedBox(height: 16),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 32),
@@ -193,7 +225,8 @@ class PerceptionHudScreen extends StatelessWidget {
     );
   }
 
-  Widget _buildTopTelemetryBar(BuildContext context, PerceptionController controller) {
+  Widget _buildTopTelemetryBar(
+      BuildContext context, PerceptionController controller) {
     return Row(
       children: [
         // Back Button
@@ -255,11 +288,13 @@ class PerceptionHudScreen extends StatelessWidget {
             decoration: BoxDecoration(
               color: const Color(0xFF131926).withValues(alpha: 0.85),
               borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: const Color(0xFF00E5FF).withValues(alpha: 0.5)),
+              border: Border.all(
+                  color: const Color(0xFF00E5FF).withValues(alpha: 0.5)),
             ),
             child: Row(
               children: [
-                const Icon(Icons.psychology_rounded, color: Color(0xFF00E5FF), size: 14),
+                const Icon(Icons.psychology_rounded,
+                    color: Color(0xFF00E5FF), size: 14),
                 const SizedBox(width: 5),
                 Text(
                   controller.activeModel.code.toUpperCase(),
@@ -269,7 +304,8 @@ class PerceptionHudScreen extends StatelessWidget {
                     fontWeight: FontWeight.bold,
                   ),
                 ),
-                const Icon(Icons.arrow_drop_down, color: Color(0xFF00E5FF), size: 16),
+                const Icon(Icons.arrow_drop_down,
+                    color: Color(0xFF00E5FF), size: 16),
               ],
             ),
           ),
@@ -281,7 +317,8 @@ class PerceptionHudScreen extends StatelessWidget {
         if (controller.cameraService.isInitialized)
           IconButton(
             onPressed: () => controller.flipCamera(),
-            icon: const Icon(Icons.flip_camera_android_rounded, color: Colors.white, size: 20),
+            icon: const Icon(Icons.flip_camera_android_rounded,
+                color: Colors.white, size: 20),
             style: IconButton.styleFrom(
               backgroundColor: const Color(0xFF131926).withValues(alpha: 0.85),
             ),
@@ -291,8 +328,12 @@ class PerceptionHudScreen extends StatelessWidget {
         IconButton(
           onPressed: () => controller.toggleHaptics(),
           icon: Icon(
-            controller.hapticsEnabled ? Icons.vibration_rounded : Icons.notifications_off_rounded,
-            color: controller.hapticsEnabled ? const Color(0xFF00E5FF) : Colors.white38,
+            controller.hapticsEnabled
+                ? Icons.vibration_rounded
+                : Icons.notifications_off_rounded,
+            color: controller.hapticsEnabled
+                ? const Color(0xFF00E5FF)
+                : Colors.white38,
             size: 20,
           ),
           style: IconButton.styleFrom(
@@ -303,7 +344,8 @@ class PerceptionHudScreen extends StatelessWidget {
     );
   }
 
-  Widget _buildBottomControlBar(BuildContext context, PerceptionController controller) {
+  Widget _buildBottomControlBar(
+      BuildContext context, PerceptionController controller) {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.end,
       children: [
@@ -311,6 +353,8 @@ class PerceptionHudScreen extends StatelessWidget {
         DistanceIndicator(
           distanceMm: controller.latestDistanceMm,
           alertLevel: controller.alertLevel,
+          isCameraOnly: controller.inputSource == InputSource.phoneCamera,
+          detectedCount: controller.detections.length,
         ),
 
         const Spacer(),
