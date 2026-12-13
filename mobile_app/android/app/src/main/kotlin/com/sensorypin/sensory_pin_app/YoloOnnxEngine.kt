@@ -15,6 +15,8 @@ import android.graphics.RectF
 import io.flutter.FlutterInjector
 import java.io.File
 import java.io.FileOutputStream
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import java.nio.FloatBuffer
 import java.util.Collections
 import kotlin.math.max
@@ -40,6 +42,10 @@ class YoloOnnxEngine(private val context: Context) {
 
     // Reusable buffers to avoid GC churn per frame
     private val inputData = FloatArray(3 * INPUT_SIZE * INPUT_SIZE)
+    private val directInputBuffer: FloatBuffer = ByteBuffer
+        .allocateDirect(3 * INPUT_SIZE * INPUT_SIZE * 4)
+        .order(ByteOrder.nativeOrder())
+        .asFloatBuffer()
     private val pixelBuffer = IntArray(INPUT_SIZE * INPUT_SIZE)
 
     @Synchronized
@@ -298,9 +304,11 @@ class YoloOnnxEngine(private val context: Context) {
 
         val inputName = activeSession.inputNames.iterator().next()
         val shape = longArrayOf(1L, 3L, INPUT_SIZE.toLong(), INPUT_SIZE.toLong())
-        val floatBuffer = FloatBuffer.wrap(inputData)
+        directInputBuffer.clear()
+        directInputBuffer.put(inputData)
+        directInputBuffer.rewind()
 
-        OnnxTensor.createTensor(ortEnv, floatBuffer, shape).use { inputTensor ->
+        OnnxTensor.createTensor(ortEnv, directInputBuffer, shape).use { inputTensor ->
             activeSession.run(Collections.singletonMap(inputName, inputTensor)).use { outputs ->
                 val outTensor = outputs[0] as OnnxTensor
                 val outShape = (outTensor.info as TensorInfo).shape
