@@ -24,11 +24,13 @@ Sensory-Pin/
 ├── .github/
 │   └── CODEOWNERS                     # Repository code ownership
 ├── .gitignore                         # Build and cache ignore rules
+├── AGENTS.md                          # AI agent rules, invariants & commit conventions
 ├── LICENSE.md                         # MIT License
 ├── README.md                          # Quick start & repository overview
 ├── requirements.txt                   # PC Python dependencies
 │
 ├── docs/                              # Project technical & user documentation
+│   ├── TEAM_CONTEXT.md                # Teammate onboarding, ONNX setup & dev workflow
 │   ├── PROJECT_DOCUMENTATION.md       # Comprehensive technical architecture & deep dive
 │   ├── HARDWARE_ARCHITECTURE_GUIDE.md # Deep-dive on RAM, DMA, I2C, DVP, USB & Wireless roadmap
 │   ├── hardware_setup_guide.md        # Arduino IDE & ESP32-S3 hardware setup guide
@@ -164,6 +166,10 @@ The **Sensory-Pin Mobile App** (`v1.0.0-alpha`) connects your Android phone dire
 ---
 
 ## 📖 In-Depth Technical Documentation
+
+* 👉 **[Team Context & Onboarding (`TEAM_CONTEXT.md`)](docs/TEAM_CONTEXT.md)** & **[Agent Rules (`AGENTS.md`)](AGENTS.md)**:
+  - `dev` vs `main` branching rules, strict firmware permission policy, and agent commit status format
+  - Step-by-step setup to export missing `.onnx` models after cloning and test without hardware
 
 * 👉 **[Supported Object Detection Classes (`MODEL_DETECTION_CLASSES.md`)](docs/MODEL_DETECTION_CLASSES.md)**:
   - Complete breakdown of all **80 COCO (*Common Objects in Context*) classes** detected by **YOLOv8 Nano** & **YOLO26 Nano**
