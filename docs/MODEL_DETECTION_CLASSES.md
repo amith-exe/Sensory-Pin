@@ -1,6 +1,8 @@
 # Sensory-Pin Supported Object Detection Classes (COCO-80)
 
-Both vision models bundled in the **Sensory-Pin** mobile app and PC test suite — **YOLOv8 Nano (`yolov8n`)** and **YOLO26 Nano (`yolo26n`)** — are trained on the **Microsoft COCO (80-class)** dataset and read their class mapping from [`mobile_app/assets/labels/coco_labels.txt`](../mobile_app/assets/labels/coco_labels.txt).
+Both vision models bundled in the **Sensory-Pin** mobile app and PC test suite — **YOLOv8 Nano (`yolov8n`)** and **YOLO26 Nano (`yolo26n`)** — are trained on the **Microsoft COCO (*Common Objects in Context*, 80-class)** dataset and read their class mapping from [`mobile_app/assets/labels/coco_labels.txt`](../mobile_app/assets/labels/coco_labels.txt).
+
+> **What does COCO stand for?** **COCO** = **Common Objects in Context** — a large-scale object detection benchmark dataset created by Microsoft containing 80 everyday object categories.
 
 ---
 

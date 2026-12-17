@@ -166,7 +166,7 @@ The **Sensory-Pin Mobile App** (`v1.0.0-alpha`) connects your Android phone dire
 ## 📖 In-Depth Technical Documentation
 
 * 👉 **[Supported Object Detection Classes (`MODEL_DETECTION_CLASSES.md`)](docs/MODEL_DETECTION_CLASSES.md)**:
-  - Complete breakdown of all **80 COCO classes** detected by **YOLOv8 Nano** & **YOLO26 Nano**
+  - Complete breakdown of all **80 COCO (*Common Objects in Context*) classes** detected by **YOLOv8 Nano** & **YOLO26 Nano**
   - Navigation-critical obstacle categories (`person`, `chair`, `bench`, `dining table`, vehicles, street hazards)
   - What is not yet supported (`wall`, `door`, `stairs`) and upcoming custom/LiDAR plans
 
