@@ -1,4 +1,4 @@
-# Sensory-Pin 📌
+# Sensory-Pin
 
 **Sensory-Pin** is an assistive wearable computing device designed to provide real-time spatial awareness, obstacle tracking, and environment perception for **deaf-blind and visually impaired individuals**.
 
@@ -6,7 +6,7 @@ It pairs a **Freenove ESP32-S3** microcontroller with an **STMicroelectronics VL
 
 ---
 
-## 🚀 Key Features
+## Key Features
 
 * **Dual-Core FreeRTOS Architecture:** Core 1 runs the 30+ FPS camera capture loop while Core 0 simultaneously samples the 64-zone ToF LiDAR at 15 Hz without bus collision or latency.
 * **3D Spatial Tracking & Direction:** 8×8 multizone matrix (64 distance zones) across a 45° Field of View with sub-zone centroid tracking (`[LEFT]`, `[CENTER]`, `[RIGHT]`, `[TOP]`, `[BOTTOM]`).
@@ -17,7 +17,7 @@ It pairs a **Freenove ESP32-S3** microcontroller with an **STMicroelectronics VL
 
 ---
 
-## 📁 Repository Structure
+## Repository Structure
 
 ```text
 Sensory-Pin/
@@ -79,7 +79,7 @@ Sensory-Pin/
 
 ---
 
-## 🔌 Hardware Wiring
+## Hardware Wiring
 
 | Peripheral / Sensor Pin | ESP32-S3 Pin | Function / Description |
 |---|---|---|
@@ -95,7 +95,7 @@ Sensory-Pin/
 
 ---
 
-## ⚡ Quick Start
+## Quick Start
 
 ### 1. Install PC Dependencies
 
@@ -166,21 +166,21 @@ The **Sensory-Pin Mobile App** (`v1.0.0-alpha`) connects your Android phone dire
 
 ---
 
-## 📖 In-Depth Technical Documentation
+## In-Depth Technical Documentation
 
-* 👉 **[Team Context & Onboarding (`TEAM_CONTEXT.md`)](docs/TEAM_CONTEXT.md)** & **[Agent Rules (`AGENTS.md`)](AGENTS.md)**:
+* **[Team Context & Onboarding (`TEAM_CONTEXT.md`)](docs/TEAM_CONTEXT.md)** & **[Agent Rules (`AGENTS.md`)](AGENTS.md)**:
   - `dev` vs `main` branching rules, strict firmware permission policy, and agent commit status format
   - Step-by-step setup to export missing `.onnx` models after cloning and test without hardware
 
-* 👉 **[Next Phase Plan & User Flows (`NEXT_PHASE_PLAN.md`)](docs/NEXT_PHASE_PLAN.md)**:
+* **[Next Phase Plan & User Flows (`NEXT_PHASE_PLAN.md`)](docs/NEXT_PHASE_PLAN.md)**:
   - End-User UI vs `Developer Mode`, Phone Call handling, Google Maps vibration navigation, Gemini Room Describe, and Hardware Switch state matrix
 
-* 👉 **[Supported Object Detection Classes (`MODEL_DETECTION_CLASSES.md`)](docs/MODEL_DETECTION_CLASSES.md)**:
+* **[Supported Object Detection Classes (`MODEL_DETECTION_CLASSES.md`)](docs/MODEL_DETECTION_CLASSES.md)**:
   - Complete breakdown of all **80 COCO (*Common Objects in Context*) classes** detected by **YOLOv8 Nano** & **YOLO26 Nano**
   - Navigation-critical obstacle categories (`person`, `chair`, `bench`, `dining table`, vehicles, street hazards)
   - What is not yet supported (`wall`, `door`, `stairs`) and upcoming custom/LiDAR plans
 
-* 👉 **[Hardware Architecture & Engineering Guide](docs/HARDWARE_ARCHITECTURE_GUIDE.md)**:
+* **[Hardware Architecture & Engineering Guide](docs/HARDWARE_ARCHITECTURE_GUIDE.md)**:
   - Freenove ESP32-S3 verified pinout & collision-free bus layout
   - Memory breakdown (SRAM vs PSRAM vs Flash & why PSRAM is strictly required)
   - Camera DVP 8-bit parallel bus, DMA engine, and SCCB protocol mechanics
@@ -188,16 +188,16 @@ The **Sensory-Pin Mobile App** (`v1.0.0-alpha`) connects your Android phone dire
   - USB CDC packet structure and wired transfer pipeline
   - Full wireless migration roadmap (Wi-Fi WebSocket, ESP-NOW tactile network, LiPo power)
 
-* 👉 **[Project Technical Architecture](docs/PROJECT_DOCUMENTATION.md)**:
+* **[Project Technical Architecture](docs/PROJECT_DOCUMENTATION.md)**:
   - Dual-Core FreeRTOS scheduling and atomic synchronization
   - Camera low-FPS queue backlog resolution and I2C conflict fixes
   - Near-field ($<3\text{ cm}$) optical dead zone physics and solutions
   - Millimeter coordinate transformation and sub-zone centroid mathematics
 
-* 👉 **[Hardware Setup Guide](docs/hardware_setup_guide.md)** & **[PlatformIO User Guide](docs/PLATFORMIO_USER_GUIDE.md)**
+* **[Hardware Setup Guide](docs/hardware_setup_guide.md)** & **[PlatformIO User Guide](docs/PLATFORMIO_USER_GUIDE.md)**
 
 ---
 
-## 📄 License
+## License
 
 This project is licensed under the MIT License - see [LICENSE.md](LICENSE.md) for details.

@@ -6,7 +6,7 @@ Streams synchronized **OV2640 camera frames** and **STMicroelectronics VL53L5CX 
 
 ---
 
-## 📱 Features
+## Features
 
 1. **Wired High-Throughput USB-OTG Connection:**
    - Communicates with the ESP32-S3 Native USB-Serial/JTAG controller over USB-C OTG cable at **921,600 baud**.
@@ -28,7 +28,7 @@ Streams synchronized **OV2640 camera frames** and **STMicroelectronics VL53L5CX 
 
 ---
 
-## 📂 Project Architecture
+## Project Architecture
 
 ```text
 mobile_app/
@@ -76,7 +76,7 @@ mobile_app/
 
 ---
 
-## 🚀 How to Run
+## How to Run
 
 ### Prerequisites
 * Flutter SDK (installed at `C:\flutter`).
@@ -106,7 +106,7 @@ The resulting APK will be saved at:
 
 ---
 
-## 🔌 Connecting to the ESP32-S3 Hardware
+## Connecting to the ESP32-S3 Hardware
 
 1. Flash the ESP32-S3 with the production dual-core firmware (`Hardware/Firmware/dual_camera_lidar`).
 2. Plug one end of a USB-C data cable into the **USB / OTG** port of the ESP32-S3 board.
@@ -120,7 +120,7 @@ The resulting APK will be saved at:
 
 ---
 
-## 🧪 Testing Without Hardware (Simulator & Demo Mode)
+## Testing Without Hardware (Simulator & Demo Mode)
 
 If you or your team members do **not** have the physical ESP32-S3 or VL53L5CX LiDAR hardware, you can test 100% of the app's features using the built-in **Virtual Hardware Simulator**:
 
