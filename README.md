@@ -4,6 +4,9 @@
 
 The wearable pairs a **Freenove ESP32-S3 WROOM (N16R8)** microcontroller, an **OV2640 camera**, and an **STMicroelectronics VL53L5CX 8x8 Time-of-Flight (ToF) LiDAR sensor**, streaming synchronized video frames and millimeter distance telemetry over **wired USB-C OTG (`921,600 baud`)** directly to a **standalone Android companion app** running on-device **YOLO object detection** (`YOLOv8 Nano` and `YOLO26 Nano` via ONNX Runtime).
 
+> [!NOTE]
+> **Project Scope:** Sensory-Pin is an academic proof-of-concept implementation built to explore wearable assistive technology and demonstrate practical engineering skills across dual-core embedded systems, ToF LiDAR sensor fusion, on-device edge AI, and mobile app development.
+
 ---
 
 ## System Overview
