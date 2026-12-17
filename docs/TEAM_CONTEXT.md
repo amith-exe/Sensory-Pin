@@ -4,15 +4,16 @@ Welcome to the **Sensory-Pin** development workspace! This guide gives every tea
 
 ---
 
-## 1. Team Git Workflow (`dev` vs `main`)
+## 1. Team Git Workflow (Feature Branches → `dev` → `main`)
 
-| Branch | Purpose | Who Pushes Here |
+| Branch | Purpose | Who Updates It |
 |---|---|---|
-| **`dev`** | Active team development & integration | **All teammates & AI agents** |
-| **`main`** | Verified, working production releases | **Repo owner (`@amith-exe`) only** |
+| **`feat/*`, `fix/*`, `docs/*`** | Individual teammate tasks & issues (branched off `dev`) | **Teammates & AI agents** (push here & open PR → `dev`) |
+| **`dev`** | Shared integration & testing branch | **Pull Requests only** (no direct teammate pushes!) |
+| **`main`** | Verified, working production releases | **Repo owner (`@amith-exe`) only** (merges `dev` → `main`) |
 
 ### Golden Team Rules
-1. **Always work on `dev`** (or a short-lived feature branch from `dev` merged back into `dev`). Never push experimental code straight to `main`.
+1. **Never push directly to `main` or `dev`:** Always branch off `dev` (`git checkout -b feat/issue-5-user-ui origin/dev`), push your branch, and open a **Pull Request into `dev`**.
 2. **Never edit `Hardware/Firmware/` without explicit permission.** Ask the repo owner before changing `.ino` or `platformio.ini` files. Approved firmware edits must go in a dedicated commit detailing exact hardware/protocol changes.
 3. **Never force-commit binaries:** `*.onnx`, `*.pt`, `*.apk`, `.pio/`, `build/`, and `.gradle/` are ignored by [`.gitignore`](../.gitignore).
 4. **Descriptive commits:** State what changed, what was tested/verified (phone, simulator, or physical ESP32-S3), and any open issues.
@@ -21,11 +22,16 @@ Welcome to the **Sensory-Pin** development workspace! This guide gives every tea
 
 ## 2. Quick Setup for New Teammates (Fresh Clone)
 
-### Step A: Clone the `dev` Branch
+### Step A: Clone `dev` and Create Your Feature Branch
 ```powershell
 git clone -b dev https://github.com/amith-exe/Sensory-Pin.git
 cd Sensory-Pin
+
+# Create your own branch before making any edits (never commit directly to dev or main)
+git checkout -b feat/<short-task-name>
 ```
+
+*(When ready to submit your work: `git push -u origin feat/<short-task-name>` and open a Pull Request with base `dev` via GitHub or `gh pr create --base dev --fill`.)*
 
 ### Step B: Regenerate the ONNX Models (Required Before Building the Android APK!)
 Because `.onnx` and `.pt` files are `.gitignore`d to keep GitHub fast, `mobile_app/assets/models/` is empty on a fresh clone. Generate both `320x320` ONNX models locally using Python:
@@ -127,7 +133,7 @@ Point your agent directly to these files so it edits cleanly without guessing:
   * [`PC-test/yolo8-code.py`](../PC-test/yolo8-code.py) & [`PC-test/lidar_visualizer.py`](../PC-test/lidar_visualizer.py)
 
 ### Ready-to-Use Starter Prompt for Teammates
-> *"Read `AGENTS.md` and `docs/TEAM_CONTEXT.md`. Verify we are on the `dev` branch (never push to `main` and never touch `Hardware/Firmware/` without asking first). Then help me implement `<your task>` and verify with `flutter analyze` and `flutter test` before committing with the required status format."*
+> *"Read `AGENTS.md` and `docs/TEAM_CONTEXT.md`. Create a new feature branch off `dev` (never push directly to `main` or `dev`, and never touch `Hardware/Firmware/` without asking first). Then help me implement `<your task>`, verify with `flutter analyze` and `flutter test`, commit with the required status format, and open a PR to `dev`."*
 
 ---
 
