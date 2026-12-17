@@ -2,7 +2,7 @@
 
 The official Flutter Android companion application for the **Sensory-Pin** wearable assistive navigation system.
 
-Streams synchronized **OV2640 camera frames** and **STMicroelectronics VL53L5CX Time-of-Flight (ToF) LiDAR depth telemetry** from a **Freenove ESP32-S3 WROOM** over high-speed wired USB-OTG (`921,600 baud`), running real-time on-device **ONNX Runtime YOLO object detection** (**YOLOv8 Nano** or **YOLO26 Nano**) and color-coded proximity haptic alerts without requiring a PC or internet connection at runtime.
+Streams synchronized **OV2640 camera frames** and **STMicroelectronics VL53L5CX Time-of-Flight (ToF) LiDAR depth telemetry** from a **Freenove ESP32-S3 WROOM** over wired USB-OTG (`921,600 baud`), running **YOLOv8 Nano** or **YOLO26 Nano** directly on your Android phone via **ONNX Runtime** with color-coded proximity alerts and haptic feedback.
 
 ---
 

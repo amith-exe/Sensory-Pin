@@ -1,6 +1,6 @@
 # Sensory-Pin
 
-**Sensory-Pin** is a chest-mounted assistive wearable system built to give **deaf-blind and visually impaired individuals** real-time spatial awareness, obstacle identification, and tactile proximity guidance without requiring a laptop or internet connection for core navigation.
+**Sensory-Pin** is a chest-mounted assistive wearable built to give **deaf-blind and visually impaired users** real-time obstacle detection, millimeter-range depth tracking, and tactile proximity alerts on the go.
 
 The wearable pairs a **Freenove ESP32-S3 WROOM (N16R8)** microcontroller, an **OV2640 camera**, and an **STMicroelectronics VL53L5CX 8x8 Time-of-Flight (ToF) LiDAR sensor**, streaming synchronized video frames and millimeter distance telemetry over **wired USB-C OTG (`921,600 baud`)** directly to a **standalone Android companion app** running on-device **YOLO object detection** (`YOLOv8 Nano` and `YOLO26 Nano` via ONNX Runtime).
 
