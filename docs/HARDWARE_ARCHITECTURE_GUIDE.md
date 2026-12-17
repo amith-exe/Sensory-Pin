@@ -6,7 +6,7 @@
 
 Below is the verified hardware pinout diagram of the **Freenove ESP32-S3 WROOM** board utilized in the Sensory-Pin assistive wearable pin:
 
-![Freenove ESP32-S3 WROOM Pinout](pinouts/freenove_esp32_s3_pinout.jpg)
+![Freenove ESP32-S3 WROOM Pinout](../Hardware/pinouts/freenove_esp32_s3_pinout.jpg)
 
 ### Pin Allocation & Collision-Free Architecture
 

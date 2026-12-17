@@ -26,21 +26,24 @@ Sensory-Pin/
 ├── .gitignore                         # Build and cache ignore rules
 ├── LICENSE.md                         # MIT License
 ├── README.md                          # Quick start & repository overview
-├── PROJECT_DOCUMENTATION.md           # Comprehensive technical architecture & deep dive
 ├── requirements.txt                   # PC Python dependencies
 │
-├── Hardware/                          # Hardware documentation, datasheets & firmware
+├── docs/                              # Project technical & user documentation
+│   ├── PROJECT_DOCUMENTATION.md       # Comprehensive technical architecture & deep dive
+│   ├── HARDWARE_ARCHITECTURE_GUIDE.md # Deep-dive on RAM, DMA, I2C, DVP, USB & Wireless roadmap
+│   ├── hardware_setup_guide.md        # Arduino IDE & ESP32-S3 hardware setup guide
+│   ├── PLATFORMIO_USER_GUIDE.md       # Step-by-step flashing & testing guide
+│   └── MODEL_DETECTION_CLASSES.md     # Complete list of 80 supported YOLO detection classes
+│
+├── Hardware/                          # Hardware pinouts, datasheets & firmware
 │   ├── pinouts/                       # Board pinout diagrams
 │   │   └── freenove_esp32_s3_pinout.jpg
 │   ├── datasheets/                    # Sensor component datasheets
 │   │   ├── VL53L5CX_Datasheet.pdf
 │   │   └── VL53L5CX_User_Manual.pdf
-│   ├── HARDWARE_ARCHITECTURE_GUIDE.md # Deep-dive on RAM, DMA, I2C, DVP, USB & Wireless roadmap
-│   ├── hardware_setup_guide.md        # Arduino IDE & ESP32-S3 hardware setup guide
 │   │
 │   └── Firmware/                      # PlatformIO firmware project
 │       ├── platformio.ini             # PlatformIO build & board configuration
-│       ├── PLATFORMIO_USER_GUIDE.md   # Step-by-step flashing & testing guide
 │       │
 │       ├── dual_camera_lidar/         # [PRODUCTION] Dual-Core Camera + ToF distance v2.1.0
 │       │   └── dual_camera_lidar.ino
@@ -162,7 +165,12 @@ The **Sensory-Pin Mobile App** (`v1.0.0-alpha`) connects your Android phone dire
 
 ## 📖 In-Depth Technical Documentation
 
-* 👉 **[Hardware Architecture & Engineering Guide](Hardware/HARDWARE_ARCHITECTURE_GUIDE.md)**:
+* 👉 **[Supported Object Detection Classes (`MODEL_DETECTION_CLASSES.md`)](docs/MODEL_DETECTION_CLASSES.md)**:
+  - Complete breakdown of all **80 COCO classes** detected by **YOLOv8 Nano** & **YOLO26 Nano**
+  - Navigation-critical obstacle categories (`person`, `chair`, `bench`, `dining table`, vehicles, street hazards)
+  - What is not yet supported (`wall`, `door`, `stairs`) and upcoming custom/LiDAR plans
+
+* 👉 **[Hardware Architecture & Engineering Guide](docs/HARDWARE_ARCHITECTURE_GUIDE.md)**:
   - Freenove ESP32-S3 verified pinout & collision-free bus layout
   - Memory breakdown (SRAM vs PSRAM vs Flash & why PSRAM is strictly required)
   - Camera DVP 8-bit parallel bus, DMA engine, and SCCB protocol mechanics
@@ -170,11 +178,13 @@ The **Sensory-Pin Mobile App** (`v1.0.0-alpha`) connects your Android phone dire
   - USB CDC packet structure and wired transfer pipeline
   - Full wireless migration roadmap (Wi-Fi WebSocket, ESP-NOW tactile network, LiPo power)
 
-* 👉 **[Project Technical Architecture](PROJECT_DOCUMENTATION.md)**:
+* 👉 **[Project Technical Architecture](docs/PROJECT_DOCUMENTATION.md)**:
   - Dual-Core FreeRTOS scheduling and atomic synchronization
   - Camera low-FPS queue backlog resolution and I2C conflict fixes
   - Near-field ($<3\text{ cm}$) optical dead zone physics and solutions
   - Millimeter coordinate transformation and sub-zone centroid mathematics
+
+* 👉 **[Hardware Setup Guide](docs/hardware_setup_guide.md)** & **[PlatformIO User Guide](docs/PLATFORMIO_USER_GUIDE.md)**
 
 ---
 

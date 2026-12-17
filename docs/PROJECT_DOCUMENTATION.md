@@ -169,9 +169,9 @@ src_dir = dual_camera_lidar     # Dual-Core Perception Engine v2.1.0-RELEASE
 
 ## 🔌 Complete Hardware Pinout
 
-![Freenove ESP32-S3 WROOM Pinout](Hardware/pinouts/freenove_esp32_s3_pinout.jpg)
+![Freenove ESP32-S3 WROOM Pinout](../Hardware/pinouts/freenove_esp32_s3_pinout.jpg)
 
-*(For an exhaustive engineering deep-dive on memory, DVP parallel bus, DMA transfers, I2C firmware upload, and wireless migration, see [`Hardware/HARDWARE_ARCHITECTURE_GUIDE.md`](Hardware/HARDWARE_ARCHITECTURE_GUIDE.md)).*
+*(For an exhaustive engineering deep-dive on memory, DVP parallel bus, DMA transfers, I2C firmware upload, and wireless migration, see [`docs/HARDWARE_ARCHITECTURE_GUIDE.md`](HARDWARE_ARCHITECTURE_GUIDE.md)).*
 
 | Peripheral | Board Pin (ESP32-S3) | Function / Notes |
 |---|---|---|

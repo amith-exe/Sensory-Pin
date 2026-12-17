@@ -29,13 +29,19 @@ This guide documents the complete hardware setup, PlatformIO configuration, firm
 ```text
 Sensory-Pin/
 │
+├── docs/
+│   ├── PROJECT_DOCUMENTATION.md       <-- System & software architecture overview
+│   ├── HARDWARE_ARCHITECTURE_GUIDE.md <-- Hardware RAM, DMA, I2C & wireless roadmap
+│   ├── hardware_setup_guide.md        <-- Camera & YOLO reference guide
+│   ├── PLATFORMIO_USER_GUIDE.md       <-- This manual
+│   └── MODEL_DETECTION_CLASSES.md     <-- Supported COCO-80 object classes
+│
 ├── Hardware/
 │   ├── datasheets/                    <-- Sensor component datasheets
-│   ├── hardware_setup_guide.md        <-- Camera & YOLO reference guide
+│   ├── pinouts/                       <-- Board pinout diagrams
 │   │
 │   └── Firmware/
 │       ├── platformio.ini             <-- PlatformIO configuration file
-│       ├── PLATFORMIO_USER_GUIDE.md   <-- This manual
 │       │
 │       ├── dual_camera_lidar/         <-- [PRODUCTION FIRMWARE]
 │       │   └── dual_camera_lidar.ino  <-- Dual-Core Camera + ToF distance v2.1.0

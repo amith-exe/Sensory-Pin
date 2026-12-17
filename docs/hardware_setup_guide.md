@@ -36,7 +36,7 @@ The VL53L5CX LiDAR communicates with the ESP32-S3 over standard I2C. Pins are ch
 | *(Onboard LED)* | **GPIO 2** | Status | Blue onboard LED toggling on frame stream & proximity alert |
 
 > [!IMPORTANT]
-> Pin diagram reference: See [`Hardware/pinouts/freenove_esp32_s3_pinout.jpg`](file:///Hardware/pinouts/freenove_esp32_s3_pinout.jpg) for the physical board pinout.
+> Pin diagram reference: See [`Hardware/pinouts/freenove_esp32_s3_pinout.jpg`](../Hardware/pinouts/freenove_esp32_s3_pinout.jpg) for the physical board pinout.
 
 ---
 
