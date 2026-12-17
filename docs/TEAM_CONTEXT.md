@@ -86,7 +86,52 @@ You do **not** need the ESP32-S3 or VL53L5CX LiDAR hardware to develop or test m
 
 ---
 
-## 5. Essential Reading Map
+## 5. AI Agent Setup & Key Files Map (For Antigravity, Cursor, Codex, Claude)
+
+If you use an AI coding agent on your laptop, giving it the right context files prevents broken pinouts, Gradle/ProGuard crashes, or accidental firmware/branch edits.
+
+### Core Context Files AI Agents Read
+| File | Role for AI Agents |
+|---|---|
+| [`AGENTS.md`](../AGENTS.md) | **Primary rulebook** (auto-loaded by Antigravity, Codex, Cursor). Defines `dev` vs `main`, firmware permission lock, commit status format, and ONNX/USB invariants. |
+| [`docs/TEAM_CONTEXT.md`](TEAM_CONTEXT.md) | This onboarding guide, local `.onnx` regeneration steps, and active roadmap. |
+| [`docs/MODEL_DETECTION_CLASSES.md`](MODEL_DETECTION_CLASSES.md) | Exact COCO-80 labels (`0–79`), `320x320` / `[1, 84, 2100]` tensor spec, and missing classes. |
+| [`docs/HARDWARE_ARCHITECTURE_GUIDE.md`](HARDWARE_ARCHITECTURE_GUIDE.md) | Verified ESP32-S3 GPIO pinout, PSRAM/DVP/I2C architecture, and 6-byte USB packet spec. |
+| [`.github/CODEOWNERS`](../.github/CODEOWNERS) | Repository owner (`@amith-exe`). |
+
+*(Tip for **Claude Code** or tools that look for `CLAUDE.md` instead of `AGENTS.md`: tell the agent `"Read AGENTS.md and docs/TEAM_CONTEXT.md first"` at the start of a session.)*
+
+### Which Code Files Should Your Agent Read by Task?
+Point your agent directly to these files so it edits cleanly without guessing:
+
+* **Mobile UI, State & Simulator Mode:**
+  * [`mobile_app/lib/controllers/perception_controller.dart`](../mobile_app/lib/controllers/perception_controller.dart) — Central `Provider` pipeline (`USB`, `PhoneCamera`, `Simulator`)
+  * [`mobile_app/lib/models/app_config.dart`](../mobile_app/lib/models/app_config.dart) — Models, sources, alert distance thresholds (`< 50 cm`, `< 100 cm`)
+  * [`mobile_app/lib/ui/screens/home_screen.dart`](../mobile_app/lib/ui/screens/home_screen.dart) & [`perception_hud_screen.dart`](../mobile_app/lib/ui/screens/perception_hud_screen.dart)
+* **YOLO / ONNX Runtime & Phone Camera:**
+  * [`mobile_app/lib/services/yolo_service.dart`](../mobile_app/lib/services/yolo_service.dart) — Flutter inference dispatcher & LiDAR obstacle binding
+  * [`mobile_app/lib/services/phone_camera_service.dart`](../mobile_app/lib/services/phone_camera_service.dart) — `YUV_420_888` streaming & rotation math
+  * [`mobile_app/android/app/src/main/kotlin/com/sensorypin/sensory_pin_app/YoloOnnxEngine.kt`](../mobile_app/android/app/src/main/kotlin/com/sensorypin/sensory_pin_app/YoloOnnxEngine.kt) & [`MainActivity.kt`](../mobile_app/android/app/src/main/kotlin/com/sensorypin/sensory_pin_app/MainActivity.kt) — Native ONNX Runtime + NMS
+  * [`mobile_app/android/app/proguard-rules.pro`](../mobile_app/android/app/proguard-rules.pro) — Critical R8 release JNI keep rules
+  * [`mobile_app/assets/labels/coco_labels.txt`](../mobile_app/assets/labels/coco_labels.txt) — COCO-80 label map
+* **USB-OTG Serial & Packet Framing:**
+  * [`mobile_app/lib/services/usb_stream_service.dart`](../mobile_app/lib/services/usb_stream_service.dart) — `921,600` baud ring buffer & `[4B len][2B dist_mm][JPEG]` parser
+  * [`mobile_app/lib/models/stream_frame.dart`](../mobile_app/lib/models/stream_frame.dart) — Frame data structure
+  * [`mobile_app/android/app/src/main/res/xml/device_filter.xml`](../mobile_app/android/app/src/main/res/xml/device_filter.xml) — USB VID/PID filters (`0x303A`, `CH340`, `CP210x`, `FTDI`)
+  * [`mobile_app/packages/usb_serial/`](../mobile_app/packages/usb_serial/) — Vendored Gradle 8/9 compatible USB serial plugin
+* **Haptics, Alerts & HUD Rendering:**
+  * [`mobile_app/lib/services/haptic_service.dart`](../mobile_app/lib/services/haptic_service.dart) — Tactile vibration alerts
+  * [`mobile_app/lib/ui/widgets/distance_indicator.dart`](../mobile_app/lib/ui/widgets/distance_indicator.dart) & [`bounding_box_painter.dart`](../mobile_app/lib/ui/widgets/bounding_box_painter.dart)
+* **Firmware & PC Diagnostics *(Read-Only unless owner approves firmware edits!)*:**
+  * [`Hardware/Firmware/dual_camera_lidar/dual_camera_lidar.ino`](../Hardware/Firmware/dual_camera_lidar/dual_camera_lidar.ino) & [`platformio.ini`](../Hardware/Firmware/platformio.ini)
+  * [`PC-test/yolo8-code.py`](../PC-test/yolo8-code.py) & [`PC-test/lidar_visualizer.py`](../PC-test/lidar_visualizer.py)
+
+### Ready-to-Use Starter Prompt for Teammates
+> *"Read `AGENTS.md` and `docs/TEAM_CONTEXT.md`. Verify we are on the `dev` branch (never push to `main` and never touch `Hardware/Firmware/` without asking first). Then help me implement `<your task>` and verify with `flutter analyze` and `flutter test` before committing with the required status format."*
+
+---
+
+## 6. Essential Reading Map
 
 | File | Topic |
 |---|---|
