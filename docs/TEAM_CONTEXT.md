@@ -136,6 +136,7 @@ Point your agent directly to these files so it edits cleanly without guessing:
 | File | Topic |
 |---|---|
 | [`AGENTS.md`](../AGENTS.md) | Mandatory rules for AI coding agents & repository invariants |
+| [`docs/NEXT_PHASE_PLAN.md`](NEXT_PHASE_PLAN.md) | Prioritized next-phase plan, App UI flow, Hardware Switch flow & Gemini/Maps specs |
 | [`docs/MODEL_DETECTION_CLASSES.md`](MODEL_DETECTION_CLASSES.md) | All 80 supported COCO classes & model tensor specs |
 | [`docs/HARDWARE_ARCHITECTURE_GUIDE.md`](HARDWARE_ARCHITECTURE_GUIDE.md) | Pinout, PSRAM, DMA, I2C buses, USB protocol & wireless roadmap |
 | [`docs/hardware_setup_guide.md`](hardware_setup_guide.md) | Hardware wiring & setup guide |

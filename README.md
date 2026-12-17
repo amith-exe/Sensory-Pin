@@ -31,6 +31,7 @@ Sensory-Pin/
 │
 ├── docs/                              # Project technical & user documentation
 │   ├── TEAM_CONTEXT.md                # Teammate onboarding, ONNX setup & dev workflow
+│   ├── NEXT_PHASE_PLAN.md             # User/Developer UI, Call, Maps, Gemini & Switch flows
 │   ├── PROJECT_DOCUMENTATION.md       # Comprehensive technical architecture & deep dive
 │   ├── HARDWARE_ARCHITECTURE_GUIDE.md # Deep-dive on RAM, DMA, I2C, DVP, USB & Wireless roadmap
 │   ├── hardware_setup_guide.md        # Arduino IDE & ESP32-S3 hardware setup guide
@@ -170,6 +171,9 @@ The **Sensory-Pin Mobile App** (`v1.0.0-alpha`) connects your Android phone dire
 * 👉 **[Team Context & Onboarding (`TEAM_CONTEXT.md`)](docs/TEAM_CONTEXT.md)** & **[Agent Rules (`AGENTS.md`)](AGENTS.md)**:
   - `dev` vs `main` branching rules, strict firmware permission policy, and agent commit status format
   - Step-by-step setup to export missing `.onnx` models after cloning and test without hardware
+
+* 👉 **[Next Phase Plan & User Flows (`NEXT_PHASE_PLAN.md`)](docs/NEXT_PHASE_PLAN.md)**:
+  - End-User UI vs `Developer Mode`, Phone Call handling, Google Maps vibration navigation, Gemini Room Describe, and Hardware Switch state matrix
 
 * 👉 **[Supported Object Detection Classes (`MODEL_DETECTION_CLASSES.md`)](docs/MODEL_DETECTION_CLASSES.md)**:
   - Complete breakdown of all **80 COCO (*Common Objects in Context*) classes** detected by **YOLOv8 Nano** & **YOLO26 Nano**
