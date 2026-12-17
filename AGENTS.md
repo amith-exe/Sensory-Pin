@@ -4,14 +4,20 @@ This file defines mandatory rules, architectural invariants, and workflow standa
 
 ---
 
-## 1. Branch & Ownership Policy (STRICT)
+## 1. Branch & Ownership Policy (STRICT 3-TIER FLOW)
 
-* **Active Development Branch:** **`dev`**
-  * All teammates and AI agents **MUST** work on `dev` (or feature branches branched from `dev` and merged into `dev`).
-  * Push active development work to `origin/dev`.
-* **Protected Production Branch:** **`main`**
+```text
+  [feature/fix/docs branch]  ──(Pull Request)──▶  [dev]  ──(Owner PR after testing)──▶  [main]
+```
+
+* **Feature / Task Branches (`feat/...`, `fix/...`, `docs/...`):**
+  * **Teammates & AI agents MUST create a new branch off `dev`** for every task/issue (e.g., `git checkout -b feat/issue-5-user-ui dev`).
+  * Push your feature branch (`git push -u origin feat/...`) and **open a Pull Request into `dev`** (`gh pr create --base dev`).
+* **Integration Branch (`dev`):**
+  * **NEVER push directly to `dev`** — changes land on `dev` via Pull Requests from feature branches.
+* **Protected Production Branch (`main`):**
   * `main` is strictly reserved for the **repository owner (`@amith-exe`)**.
-  * Code is promoted from `dev` → `main` **only** after real hardware/device testing proves it works and the owner approves.
+  * Code is promoted from `dev` → `main` via PR **only** after real hardware/device testing proves it works and the owner approves.
   * **NEVER push directly to `main`** unless the repository owner explicitly instructs you to do so.
 
 ---
@@ -104,5 +110,5 @@ Keep commits clean and never leave unrequested debug changes or untracked cache 
   ```
 * **Git on Windows:** If `git push` fails with `schannel: SEC_E_UNTRUSTED_ROOT`, use:
   ```powershell
-  git -c http.sslBackend=openssl push origin dev
+  git -c http.sslBackend=openssl push -u origin <your-feature-branch>
   ```
