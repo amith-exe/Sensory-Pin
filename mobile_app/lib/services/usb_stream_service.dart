@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:usb_serial/usb_serial.dart';
 import '../models/stream_frame.dart';
@@ -194,6 +195,20 @@ class UsbStreamService {
 
       // Remove the consumed packet
       _rxBuffer.removeRange(0, totalPacketSize);
+    }
+  }
+
+  /// Send a newline-delimited command to ESP32-S3 when USB serial is open.
+  Future<bool> sendCommand(String command) async {
+    final port = _port;
+    if (port == null) return false;
+    try {
+      final line = command.endsWith('\n') ? command : '$command\n';
+      await port.write(Uint8List.fromList(utf8.encode(line)));
+      return true;
+    } catch (e) {
+      debugPrint('[USB] Failed to write command: $e');
+      return false;
     }
   }
 

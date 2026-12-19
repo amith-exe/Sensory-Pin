@@ -6,6 +6,7 @@ import '../../models/app_config.dart';
 import '../widgets/bounding_box_painter.dart';
 import '../widgets/distance_indicator.dart';
 import '../widgets/simulator_control_panel.dart';
+import '../widgets/virtual_switch_bar.dart';
 
 /// Live perception HUD screen streaming video from the ESP32-S3 (or phone camera),
 /// displaying real-time ONNX YOLO bounding box predictions and LiDAR proximity warnings.
@@ -42,8 +43,10 @@ class PerceptionHudScreen extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  if (controller.inputSource == InputSource.simulator)
+                  if (controller.inputSource == InputSource.simulator) ...[
+                    VirtualSwitchBar(controller: controller),
                     SimulatorControlPanel(controller: controller),
+                  ],
                   _buildBottomControlBar(context, controller),
                 ],
               ),
