@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import '../../controllers/perception_controller.dart';
 import '../../models/app_config.dart';
@@ -6,9 +6,33 @@ import 'perception_hud_screen.dart';
 
 /// Home Dashboard screen allowing the user to select the YOLO model
 /// (YOLOv8n vs YOLO26n), choose the video source (ESP32-S3 USB vs Phone Camera),
-/// and launch the real-time assistive perception engine.
-class HomeScreen extends StatelessWidget {
+/// configure silent Maps navigation haptics, and launch the perception engine.
+class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
+
+  @override
+  State<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && mounted) {
+      context.read<PerceptionController>().refreshNavPermission();
+    }
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -210,7 +234,23 @@ class HomeScreen extends StatelessWidget {
               onTap: () => controller.setInputSource(InputSource.simulator),
             ),
 
-            const SizedBox(height: 28),
+            const SizedBox(height: 24),
+
+            // Section 3: Silent Maps Navigation Haptics (Developer State)
+            const Text(
+              '3. SILENT MAPS NAV HAPTICS (DEV)',
+              style: TextStyle(
+                color: Color(0xFF00E5FF),
+                fontSize: 12,
+                fontWeight: FontWeight.bold,
+                letterSpacing: 1.2,
+              ),
+            ),
+            const SizedBox(height: 12),
+
+            _NavHapticsDevCard(controller: controller),
+
+            const SizedBox(height: 24),
 
             // Start Button
             ElevatedButton(
@@ -461,6 +501,167 @@ class _SourceOptionTile extends StatelessWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _NavHapticsDevCard extends StatelessWidget {
+  final PerceptionController controller;
+
+  const _NavHapticsDevCard({required this.controller});
+
+  @override
+  Widget build(BuildContext context) {
+    final granted = controller.hasNavNotificationAccess;
+    final cue = controller.latestNavCue;
+
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: const Color(0xFF131926),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: controller.navCueEnabled
+              ? const Color(0xFF00E5FF).withValues(alpha: 0.45)
+              : Colors.white12,
+          width: 1.2,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF00E5FF).withValues(alpha: 0.15),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: const Icon(
+                  Icons.directions_walk_rounded,
+                  color: Color(0xFF00E5FF),
+                  size: 20,
+                ),
+              ),
+              const SizedBox(width: 12),
+              const Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Background Maps Cue Listener',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 13,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    SizedBox(height: 2),
+                    Text(
+                      'Captures muted Maps notifications → L/R/S/A vibrations (0 API keys)',
+                      style: TextStyle(
+                        color: Colors.white60,
+                        fontSize: 10,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Switch(
+                value: controller.navCueEnabled,
+                activeThumbColor: const Color(0xFF00E5FF),
+                onChanged: (_) => controller.toggleNavCues(),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: () => controller.openNavPermissionSettings(),
+                  icon: Icon(
+                    granted
+                        ? Icons.verified_user_rounded
+                        : Icons.notifications_active_rounded,
+                    size: 15,
+                    color: granted
+                        ? const Color(0xFF00FF66)
+                        : const Color(0xFFFFB800),
+                  ),
+                  label: Text(
+                    granted
+                        ? 'Notification Access: GRANTED'
+                        : 'Grant Notification Access',
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.bold,
+                      color: granted
+                          ? const Color(0xFF00FF66)
+                          : const Color(0xFFFFB800),
+                    ),
+                  ),
+                  style: OutlinedButton.styleFrom(
+                    side: BorderSide(
+                      color: granted
+                          ? const Color(0xFF00FF66).withValues(alpha: 0.5)
+                          : const Color(0xFFFFB800).withValues(alpha: 0.6),
+                    ),
+                    padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 10),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              InkWell(
+                onTap: () => controller.toggleEsp32NavTx(),
+                borderRadius: BorderRadius.circular(10),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+                  decoration: BoxDecoration(
+                    color: controller.esp32NavTxEnabled
+                        ? const Color(0xFF00FF66).withValues(alpha: 0.15)
+                        : Colors.white.withValues(alpha: 0.05),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(
+                      color: controller.esp32NavTxEnabled
+                          ? const Color(0xFF00FF66)
+                          : Colors.white24,
+                    ),
+                  ),
+                  child: Text(
+                    controller.esp32NavTxEnabled ? 'ESP32 TX: ON' : 'ESP32 TX: OFF',
+                    style: TextStyle(
+                      fontSize: 10,
+                      fontWeight: FontWeight.bold,
+                      color: controller.esp32NavTxEnabled
+                          ? const Color(0xFF00FF66)
+                          : Colors.white60,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          if (cue != null) ...[
+            const SizedBox(height: 8),
+            Text(
+              'Last Cue: [${cue.direction.code}] ${cue.displayInstruction}'
+              '${cue.distanceText.isNotEmpty ? ' (${cue.distanceText})' : ''}',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                color: Color(0xFF00E5FF),
+                fontSize: 11,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+        ],
       ),
     );
   }

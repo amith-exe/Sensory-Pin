@@ -70,3 +70,49 @@ enum AlertLevel {
     return AlertLevel.safe;
   }
 }
+
+/// Directional walking navigation cues derived from background Maps notifications
+enum NavDirection {
+  left(
+    code: 'LEFT',
+    shortCode: 'L',
+    label: 'Turn Left',
+    tactilePatternDesc: '2 short taps',
+  ),
+  right(
+    code: 'RIGHT',
+    shortCode: 'R',
+    label: 'Turn Right',
+    tactilePatternDesc: '1 long pulse',
+  ),
+  straight(
+    code: 'STRAIGHT',
+    shortCode: 'S',
+    label: 'Go Straight',
+    tactilePatternDesc: '1 brief tick',
+  ),
+  arrived(
+    code: 'ARRIVED',
+    shortCode: 'A',
+    label: 'Arrived',
+    tactilePatternDesc: '3-beat cadence',
+  ),
+  none(
+    code: 'NONE',
+    shortCode: '-',
+    label: 'No Cue',
+    tactilePatternDesc: 'Idle',
+  );
+
+  final String code;
+  final String shortCode;
+  final String label;
+  final String tactilePatternDesc;
+
+  const NavDirection({
+    required this.code,
+    required this.shortCode,
+    required this.label,
+    required this.tactilePatternDesc,
+  });
+}

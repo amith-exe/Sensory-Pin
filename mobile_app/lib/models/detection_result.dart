@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'app_config.dart';
 
 /// Represents a detected object bounding box with associated label,

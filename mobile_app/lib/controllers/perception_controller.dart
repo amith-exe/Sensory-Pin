@@ -4,19 +4,22 @@ import 'package:flutter/foundation.dart';
 import '../models/app_config.dart';
 import '../models/stream_frame.dart';
 import '../models/detection_result.dart';
+import '../models/nav_cue.dart';
 import '../services/usb_stream_service.dart';
 import '../services/phone_camera_service.dart';
 import '../services/yolo_service.dart';
 import '../services/haptic_service.dart';
+import '../services/nav_notification_service.dart';
 
 /// Central state controller orchestrating the perception pipeline,
 /// USB OTG streaming, phone camera live YOLO inference, interactive simulator mode,
-/// and haptic proximity feedback.
+/// silent Maps navigation cue capture, and directional haptic feedback.
 class PerceptionController extends ChangeNotifier {
   final UsbStreamService _usbService = UsbStreamService();
   final PhoneCameraService _cameraService = PhoneCameraService();
   final YoloService _yoloService = YoloService();
   final HapticService _hapticService = HapticService();
+  final NavNotificationService _navService = NavNotificationService();
 
   InputSource _inputSource = InputSource.esp32Usb;
   InputSource get inputSource => _inputSource;
@@ -64,8 +67,32 @@ class PerceptionController extends ChangeNotifier {
   bool get autoWalk => _autoWalk;
   double _walkDelta = -4.0; // Decreasing distance simulates walking toward obstacle
 
+  // Silent Maps Navigation Haptics (Developer State)
+  bool _navCueEnabled = true;
+  bool get navCueEnabled => _navCueEnabled;
+
+  bool _hasNavNotificationAccess = false;
+  bool get hasNavNotificationAccess => _hasNavNotificationAccess;
+
+  bool _esp32NavTxEnabled = false;
+  bool get esp32NavTxEnabled => _esp32NavTxEnabled;
+
+  NavCue? _latestNavCue;
+  NavCue? get latestNavCue => _latestNavCue;
+
+  String? _lastMotorPacketPreview;
+  String? get lastMotorPacketPreview => _lastMotorPacketPreview;
+
+  String get lastHapticStatus => _hapticService.lastArbitrationNote;
+
+  String? _lastFiredNavKey;
+  int? _lastFiredDistanceMeters;
+  DateTime _lastFiredNavTime = DateTime.fromMillisecondsSinceEpoch(0);
+
   StreamSubscription<StreamFrame>? _usbFrameSub;
   StreamSubscription<ConnectionStatus>? _usbStatusSub;
+  StreamSubscription<NavCue>? _navCueSub;
+  StreamSubscription<void>? _navClearedSub;
   Timer? _simulatorTimer;
 
   Future<void>? _initFuture;
@@ -77,7 +104,16 @@ class PerceptionController extends ChangeNotifier {
   }
 
   Future<void> _initServices() async {
+    _navCueSub = _navService.cueStream.listen(_onNavCueReceived);
+    _navClearedSub = _navService.clearedStream.listen((_) {
+      _latestNavCue = null;
+      _lastFiredNavKey = null;
+      _lastFiredDistanceMeters = null;
+      notifyListeners();
+    });
+    await _navService.startListening();
     await _yoloService.initialize();
+    await refreshNavPermission();
     notifyListeners();
   }
 
@@ -140,6 +176,125 @@ class PerceptionController extends ChangeNotifier {
   void toggleHaptics() {
     _hapticService.enabled = !_hapticService.enabled;
     notifyListeners();
+  }
+
+  /// Toggle silent background Maps navigation cue capture
+  Future<void> toggleNavCues() async {
+    _navCueEnabled = !_navCueEnabled;
+    if (!_navCueEnabled) {
+      _latestNavCue = null;
+    } else {
+      await _navService.startListening();
+      await refreshNavPermission();
+    }
+    notifyListeners();
+  }
+
+  /// Toggle opt-in ESP32-S3 USB motor command TX forwarding
+  void toggleEsp32NavTx() {
+    _esp32NavTxEnabled = !_esp32NavTxEnabled;
+    notifyListeners();
+  }
+
+  /// Check Android Notification Access permission status and sync cached cue
+  Future<void> refreshNavPermission() async {
+    _hasNavNotificationAccess = await _navService.isNotificationAccessGranted();
+    if (_hasNavNotificationAccess && _navCueEnabled && _latestNavCue == null) {
+      final cached = await _navService.getLatestNavCue();
+      if (cached != null) {
+        _latestNavCue = cached;
+      }
+    }
+    notifyListeners();
+  }
+
+  /// Open Android Notification Access system settings
+  Future<void> openNavPermissionSettings() async {
+    await _navService.openNotificationAccessSettings();
+  }
+
+  /// Developer helper: directly trigger a directional cue pattern + motor packet
+  Future<void> triggerDeveloperNavCue(NavDirection direction) async {
+    if (direction == NavDirection.none) return;
+    final cue = NavCue(
+      direction: direction,
+      rawTitle: 'Developer Test',
+      rawText: '${direction.label} (${direction.tactilePatternDesc})',
+      sourcePackage: 'dev.simulator',
+      timestamp: DateTime.now(),
+      isSimulated: true,
+    );
+    _latestNavCue = cue;
+    notifyListeners();
+    final packetFuture = _usbService.sendNavCueCommand(
+      direction,
+      transmitOverUsb: _esp32NavTxEnabled,
+    );
+    final hapticFuture = _hapticService.triggerNavCue(direction, force: true);
+    _lastMotorPacketPreview = await packetFuture;
+    notifyListeners();
+    await hapticFuture;
+    notifyListeners();
+  }
+
+  /// Developer helper: feed realistic Maps notification text through the live parser
+  Future<void> simulateMapsNotificationText(
+    String text, {
+    String title = 'Google Maps (Dev)',
+  }) async {
+    final cue = _navService.parseDeveloperInstruction(text, title: title);
+    if (cue == null) {
+      _lastMotorPacketPreview = 'IGNORED (no directional keyword)';
+      notifyListeners();
+      return;
+    }
+    await _onNavCueReceived(cue);
+  }
+
+  Future<void> _onNavCueReceived(NavCue cue) async {
+    if (_disposed || !_navCueEnabled) return;
+
+    _latestNavCue = cue;
+    notifyListeners();
+    final shouldFire = cue.isSimulated || _shouldFireNavCue(cue);
+    if (shouldFire) {
+      _lastFiredNavKey = cue.normalizedManeuverKey;
+      _lastFiredDistanceMeters = cue.distanceMeters;
+      _lastFiredNavTime = DateTime.now();
+
+      final packetFuture = _usbService.sendNavCueCommand(
+        cue.direction,
+        transmitOverUsb: _esp32NavTxEnabled,
+      );
+      final hapticFuture = _hapticService.triggerNavCue(
+        cue.direction,
+        force: cue.isSimulated,
+      );
+      _lastMotorPacketPreview = await packetFuture;
+      notifyListeners();
+      await hapticFuture;
+    }
+    notifyListeners();
+  }
+
+  bool _shouldFireNavCue(NavCue cue) {
+    if (_lastFiredNavKey != cue.normalizedManeuverKey) {
+      return true;
+    }
+    if (cue.direction != NavDirection.arrived &&
+        cue.distanceMeters != null &&
+        cue.distanceMeters! <= 25 &&
+        (_lastFiredDistanceMeters == null || _lastFiredDistanceMeters! > 25)) {
+      return true;
+    }
+    final elapsedSec = DateTime.now().difference(_lastFiredNavTime).inSeconds;
+    if (cue.direction != NavDirection.arrived &&
+        cue.distanceMeters != null &&
+        cue.distanceMeters! <= 50 &&
+        elapsedSec >= 12) {
+      return true;
+    }
+    return false;
   }
 
   /// Start the perception engine
@@ -359,7 +514,10 @@ class PerceptionController extends ChangeNotifier {
     _disposed = true;
     _usbFrameSub?.cancel();
     _usbStatusSub?.cancel();
+    _navCueSub?.cancel();
+    _navClearedSub?.cancel();
     _simulatorTimer?.cancel();
+    _navService.dispose();
     _usbService.dispose();
     _cameraService.dispose();
     _yoloService.dispose();
