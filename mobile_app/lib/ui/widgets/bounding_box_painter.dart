@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import '../../models/detection_result.dart';
 
 /// CustomPainter rendering assistive HUD bounding boxes, corner brackets,

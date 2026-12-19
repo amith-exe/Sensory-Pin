@@ -4,21 +4,27 @@ import android.os.Handler
 import android.os.Looper
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodChannel
 import java.util.concurrent.Executors
 
 class MainActivity : FlutterActivity() {
     companion object {
         private const val CHANNEL = "com.sensorypin.sensory_pin_app/yolo"
+        private const val NAV_CHANNEL = "com.sensorypin.sensory_pin_app/nav"
+        private const val NAV_EVENTS_CHANNEL = "com.sensorypin.sensory_pin_app/nav_events"
+        private const val HAPTICS_CHANNEL = "com.sensorypin.sensory_pin_app/haptics"
     }
 
     private val inferenceExecutor = Executors.newSingleThreadExecutor()
     private val mainHandler = Handler(Looper.getMainLooper())
     private lateinit var yoloEngine: YoloOnnxEngine
+    private lateinit var directionalHapticEngine: DirectionalHapticEngine
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         yoloEngine = YoloOnnxEngine(applicationContext)
+        directionalHapticEngine = DirectionalHapticEngine(applicationContext)
 
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL)
             .setMethodCallHandler { call, result ->
@@ -116,6 +122,47 @@ class MainActivity : FlutterActivity() {
                         }
                     }
 
+                    else -> result.notImplemented()
+                }
+            }
+
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, NAV_CHANNEL)
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "isNotificationAccessGranted" -> {
+                        result.success(
+                            NavNotificationListenerService.isNotificationAccessGranted(applicationContext)
+                        )
+                    }
+                    "openNotificationAccessSettings" -> {
+                        NavNotificationListenerService.openNotificationAccessSettings(applicationContext)
+                        result.success(true)
+                    }
+                    "getLatestNavNotification" -> {
+                        result.success(NavNotificationListenerService.getLatestPayload())
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+
+        EventChannel(flutterEngine.dartExecutor.binaryMessenger, NAV_EVENTS_CHANNEL)
+            .setStreamHandler(object : EventChannel.StreamHandler {
+                override fun onListen(arguments: Any?, events: EventChannel.EventSink?) {
+                    NavNotificationListenerService.attachEventSink(events)
+                }
+
+                override fun onCancel(arguments: Any?) {
+                    NavNotificationListenerService.attachEventSink(null)
+                }
+            })
+
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, HAPTICS_CHANNEL)
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "triggerCue" -> {
+                        val direction = call.argument<String>("direction") ?: ""
+                        result.success(directionalHapticEngine.triggerCue(direction))
+                    }
                     else -> result.notImplemented()
                 }
             }
