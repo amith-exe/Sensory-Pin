@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:camera/camera.dart';
 import 'package:flutter/foundation.dart';
+import 'package:image/image.dart' as img;
 import '../models/app_config.dart';
 import '../models/stream_frame.dart';
 import '../models/detection_result.dart';
@@ -98,6 +99,7 @@ class PerceptionController extends ChangeNotifier {
   Future<void>? _initFuture;
   bool _isInferencing = false;
   bool _disposed = false;
+  Completer<Uint8List?>? _jpegSnapshotCompleter;
 
   PerceptionController() {
     _initFuture = _initServices();
@@ -391,9 +393,26 @@ class PerceptionController extends ChangeNotifier {
   }
 
   void _onCameraFrame(CameraImage image) {
-    if (_disposed ||
-        _connectionStatus != ConnectionStatus.streaming ||
-        _isInferencing) {
+    if (_disposed || _connectionStatus != ConnectionStatus.streaming) {
+      return;
+    }
+
+    // Fulfill on-demand JPEG snapshot request without interrupting YOLO/camera
+    final pendingSnapshot = _jpegSnapshotCompleter;
+    if (pendingSnapshot != null && !pendingSnapshot.isCompleted) {
+      _jpegSnapshotCompleter = null;
+      _encodeCameraImageToJpeg(
+        image,
+        rotationDegrees: _cameraService.getInferenceRotationDegrees(),
+        mirrorHorizontal: _cameraService.isFrontCamera,
+      ).then((bytes) {
+        if (!pendingSnapshot.isCompleted) pendingSnapshot.complete(bytes);
+      }).catchError((_) {
+        if (!pendingSnapshot.isCompleted) pendingSnapshot.complete(null);
+      });
+    }
+
+    if (_isInferencing) {
       return;
     }
 
@@ -467,6 +486,61 @@ class PerceptionController extends ChangeNotifier {
     return true;
   }
 
+  /// Capture a single JPEG snapshot from the currently active source
+  /// without interrupting continuous camera, USB, or YOLO processing.
+  Future<Uint8List?> captureLatestJpeg() async {
+    if (_inputSource == InputSource.esp32Usb) {
+      final frame = _latestFrame;
+      if (frame == null || frame.imageBytes.isEmpty) return null;
+      return Uint8List.fromList(frame.imageBytes);
+    }
+
+    if (!_cameraService.isInitialized ||
+        _connectionStatus != ConnectionStatus.streaming) {
+      return null;
+    }
+
+    if (_jpegSnapshotCompleter != null &&
+        !_jpegSnapshotCompleter!.isCompleted) {
+      return _jpegSnapshotCompleter!.future;
+    }
+
+    final completer = Completer<Uint8List?>();
+    _jpegSnapshotCompleter = completer;
+
+    return completer.future.timeout(
+      const Duration(seconds: 2),
+      onTimeout: () {
+        if (_jpegSnapshotCompleter == completer) {
+          _jpegSnapshotCompleter = null;
+        }
+        return null;
+      },
+    );
+  }
+
+  Future<Uint8List?> _encodeCameraImageToJpeg(
+    CameraImage image, {
+    required int rotationDegrees,
+    required bool mirrorHorizontal,
+  }) {
+    if (image.planes.length < 3) return Future.value(null);
+    // Copy plane bytes synchronously before CameraX recycles the frame.
+    final payload = _YuvSnapshotPayload(
+      width: image.width,
+      height: image.height,
+      yBytes: Uint8List.fromList(image.planes[0].bytes),
+      uBytes: Uint8List.fromList(image.planes[1].bytes),
+      vBytes: Uint8List.fromList(image.planes[2].bytes),
+      yRowStride: image.planes[0].bytesPerRow,
+      uvRowStride: image.planes[1].bytesPerRow,
+      uvPixelStride: image.planes[1].bytesPerPixel ?? 1,
+      rotationDegrees: rotationDegrees,
+      mirrorHorizontal: mirrorHorizontal,
+    );
+    return compute(_yuv420ToJpegIsolate, payload);
+  }
+
   void _updateFps() {
     _frameCount++;
     final duration = DateTime.now().difference(_fpsStartTime).inMilliseconds;
@@ -523,4 +597,65 @@ class PerceptionController extends ChangeNotifier {
     _yoloService.dispose();
     super.dispose();
   }
+}
+
+class _YuvSnapshotPayload {
+  final int width;
+  final int height;
+  final Uint8List yBytes;
+  final Uint8List uBytes;
+  final Uint8List vBytes;
+  final int yRowStride;
+  final int uvRowStride;
+  final int uvPixelStride;
+  final int rotationDegrees;
+  final bool mirrorHorizontal;
+
+  const _YuvSnapshotPayload({
+    required this.width,
+    required this.height,
+    required this.yBytes,
+    required this.uBytes,
+    required this.vBytes,
+    required this.yRowStride,
+    required this.uvRowStride,
+    required this.uvPixelStride,
+    required this.rotationDegrees,
+    required this.mirrorHorizontal,
+  });
+}
+
+Uint8List _yuv420ToJpegIsolate(_YuvSnapshotPayload p) {
+  final rgb = img.Image(width: p.width, height: p.height);
+  for (int y = 0; y < p.height; y++) {
+    final int yRowOffset = y * p.yRowStride;
+    final int uvRowOffset = (y >> 1) * p.uvRowStride;
+    for (int x = 0; x < p.width; x++) {
+      final int yVal = p.yBytes[yRowOffset + x];
+      final int uvIdx = uvRowOffset + (x >> 1) * p.uvPixelStride;
+      final int uVal = p.uBytes[uvIdx] - 128;
+      final int vVal = p.vBytes[uvIdx] - 128;
+
+      final int r = (yVal + (1.370705 * vVal)).round().clamp(0, 255);
+      final int g = (yVal - (0.337633 * uVal) - (0.698001 * vVal))
+          .round()
+          .clamp(0, 255);
+      final int b = (yVal + (1.732446 * uVal)).round().clamp(0, 255);
+      rgb.setPixelRgb(x, y, r, g, b);
+    }
+  }
+
+  img.Image oriented = rgb;
+  if (p.rotationDegrees != 0) {
+    oriented = img.copyRotate(oriented, angle: p.rotationDegrees);
+  }
+  if (p.mirrorHorizontal) {
+    oriented = img.flipHorizontal(oriented);
+  }
+  if (oriented.width > 512 || oriented.height > 512) {
+    oriented = oriented.width >= oriented.height
+        ? img.copyResize(oriented, width: 512)
+        : img.copyResize(oriented, height: 512);
+  }
+  return Uint8List.fromList(img.encodeJpg(oriented, quality: 70));
 }

@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'controllers/perception_controller.dart';
+import 'services/profile_settings_service.dart';
 import 'ui/theme/app_theme.dart';
 import 'ui/screens/home_screen.dart';
 
@@ -31,6 +32,7 @@ class SensoryPinApp extends StatelessWidget {
     return MultiProvider(
       providers: [
         ChangeNotifierProvider(create: (_) => PerceptionController()),
+        ChangeNotifierProvider(create: (_) => ProfileSettingsService()..load()),
       ],
       child: MaterialApp(
         title: 'Sensory-Pin Mobile',

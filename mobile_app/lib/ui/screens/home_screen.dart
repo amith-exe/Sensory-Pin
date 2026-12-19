@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 import '../../controllers/perception_controller.dart';
 import '../../models/app_config.dart';
 import 'perception_hud_screen.dart';
+import 'profile_settings_screen.dart';
 
 /// Home Dashboard screen allowing the user to select the YOLO model
 /// (YOLOv8n vs YOLO26n), choose the video source (ESP32-S3 USB vs Phone Camera),
@@ -78,6 +79,19 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             ),
           ],
         ),
+        actions: [
+          IconButton(
+            tooltip: 'Profile & Assistant Settings',
+            icon: const Icon(Icons.settings_rounded, color: Color(0xFF00E5FF)),
+            onPressed: () {
+              Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => const ProfileSettingsScreen(),
+                ),
+              );
+            },
+          ),
+        ],
       ),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(20),
