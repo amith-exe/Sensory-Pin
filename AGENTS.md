@@ -37,7 +37,23 @@ This file defines mandatory rules, architectural invariants, and workflow standa
 
 ---
 
-## 3. Agent Git Commit & Status Reporting Rule (MANDATORY)
+## 3. Backend & Supabase Local-First Rule (CRITICAL)
+
+* **Local-First Development & Testing ONLY (MANDATORY):**
+  * All backend work (PostgreSQL schemas, SQL migrations, Row-Level Security policies, Edge Functions, Auth wiring, and Flutter data repositories) **MUST be developed, validated, and tested locally first** (via local migration/schema files, local Supabase CLI/Docker if available, local offline/mock fallback tests, and `flutter test`).
+* **NEVER Modify Cloud Supabase Without Explicit User Confirmation:**
+  * **Do NOT** run any cloud-mutating Supabase actions without **explicit user approval** after local verification passes.
+  * Restricted cloud actions include (`supabase_mcp` or remote Supabase CLI):
+    * Creating/pausing/restoring projects or branches (`create_project`, `create_branch`, `merge_branch`, etc.)
+    * Applying migrations or mutating SQL (`apply_migration`, `INSERT`/`UPDATE`/`DELETE`/`DDL` via `execute_sql`, `supabase db push`)
+    * Modifying Auth settings, Google OAuth providers, RLS policies, Storage buckets, or deploying Edge Functions (`deploy_edge_function`, `create_edge_function_secret`)
+  * **Promotion Flow:** Verify locally -> present the SQL/migration diff and local test results to the user -> wait for explicit confirmation -> only then apply the approved changes to cloud Supabase.
+* **Secret & Credential Hygiene:**
+  * Never commit `.env` files, Supabase `service_role` keys, DB passwords, or OAuth secrets to git. Commit only sanitized `.env.example` templates.
+
+---
+
+## 4. Agent Git Commit & Status Reporting Rule (MANDATORY)
 
 Whenever an AI agent makes changes in this repository, the agent **MUST** record a structured status summary in its git commit message detailing what happened:
 
@@ -57,7 +73,7 @@ Keep commits clean and never leave unrequested debug changes or untracked cache 
 
 ---
 
-## 4. Current Project Phase & Architecture Scope
+## 5. Current Project Phase & Architecture Scope
 
 * **Active Phase:** **Wired USB-OTG End-to-End System** (`ESP32-S3 <-> Android Phone` over USB-C OTG).
 * **Deferred Phase:** Wireless migration (Wi-Fi TCP/WebSocket, ESP-NOW, LiPo power) is documented in [`docs/HARDWARE_ARCHITECTURE_GUIDE.md`](docs/HARDWARE_ARCHITECTURE_GUIDE.md) and **out of scope** unless explicitly requested.
@@ -71,7 +87,7 @@ Keep commits clean and never leave unrequested debug changes or untracked cache 
 
 ---
 
-## 5. Hardware, Protocol & ML Invariants (DO NOT BREAK)
+## 6. Hardware, Protocol & ML Invariants (DO NOT BREAK)
 
 1. **GPIO Isolation (Freenove ESP32-S3 WROOM N16R8):**
    * OV2640 Camera uses `GPIO 4–18` (`DVP` + `SCCB` on `I2C Port 1`).
@@ -96,7 +112,7 @@ Keep commits clean and never leave unrequested debug changes or untracked cache 
 
 ---
 
-## 6. Verification Checklist Before Committing
+## 7. Verification Checklist Before Committing
 
 * **Mobile App (`mobile_app/`):**
   ```powershell
