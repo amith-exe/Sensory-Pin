@@ -426,7 +426,7 @@ class _AssignUserSetupScreenState extends State<AssignUserSetupScreen> {
                         subtitle: Text(
                           _isDeafBlind
                               ? 'Automatically silenced in Deaf-Blind Mode.'
-                              : 'Speaks Gemini summaries and optional alerts.',
+                              : 'Speaks guidance and optional alerts.',
                           style: TextStyle(
                             color: _isDeafBlind
                                 ? AppTheme.alertCaution

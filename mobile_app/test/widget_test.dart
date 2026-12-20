@@ -94,6 +94,34 @@ void main() {
     expect(find.text('NAVIGATION MODE'), findsOneWidget);
   });
 
+  testWidgets('Caretaker setup does not request a Gemini API key', (
+    WidgetTester tester,
+  ) async {
+    late PerceptionController controller;
+    await tester.runAsync(() async {
+      controller = PerceptionController(
+        profileStorage: _InMemoryProfileStorage(),
+      );
+      await controller.ready;
+    });
+    addTearDown(controller.dispose);
+
+    await tester.pumpWidget(
+      ChangeNotifierProvider.value(
+        value: controller,
+        child: MaterialApp(
+          theme: AppTheme.darkTheme,
+          home: const AssignUserSetupScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Set Up Wearer Profile'), findsOneWidget);
+    expect(find.textContaining('Gemini API Key'), findsNothing);
+    expect(find.text('Test Gemini'), findsNothing);
+  });
+
   testWidgets('DEV toggle opens Developer Mode and returns to Role Selection', (
     WidgetTester tester,
   ) async {
@@ -223,12 +251,12 @@ void main() {
       'ananya@gmail.com',
     );
     await tester.enterText(
-      find.widgetWithText(TextField, 'Wearer Name'),
+      find.widgetWithText(TextField, "User's Name"),
       'Ananya',
     );
     await tester.tap(find.text('Deaf-Blind Mode'));
     await tester.enterText(find.byType(TextField).last, '1234');
-    final saveFinder = find.text('SAVE & ASSIGN PROFILE');
+    final saveFinder = find.text('Save & Finish Setup');
     await tester.ensureVisible(saveFinder);
     await tester.tap(saveFinder);
     await tester.pumpAndSettle();

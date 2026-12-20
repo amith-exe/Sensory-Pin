@@ -517,7 +517,7 @@ class PerceptionController extends ChangeNotifier {
     required double dangerThresholdCm,
     required double cautionThresholdCm,
     required String caregiverPhone,
-    required String geminiApiKey,
+    String? geminiApiKey,
     required String caretakerPin,
     bool hapticsEnabled = true,
     bool ttsEnabled = true,
@@ -549,7 +549,7 @@ class PerceptionController extends ChangeNotifier {
       dangerThresholdCm: nextDanger,
       cautionThresholdCm: nextCaution,
       caregiverPhone: caregiverPhone.trim(),
-      geminiApiKey: geminiApiKey.trim(),
+      geminiApiKey: geminiApiKey?.trim() ?? _profile.geminiApiKey,
       hapticsEnabled: hapticsEnabled,
       ttsEnabled: ttsEnabled,
       ttsSpeechRate: nextRate,
@@ -849,7 +849,7 @@ class PerceptionController extends ChangeNotifier {
       if (activeKey.isEmpty) {
         _geminiState = _geminiState.copyWith(
           isLoading: false,
-          error: 'Gemini API key not configured. Add it in Caretaker Setup or Settings.',
+          error: 'Room description is unavailable right now.',
         );
         notifyListeners();
         return;

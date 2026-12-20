@@ -69,7 +69,6 @@ class CaretakerDashboardScreen extends StatelessWidget {
     final bool isUsbConnected =
         controller.connectionStatus == ConnectionStatus.connected ||
             controller.connectionStatus == ConnectionStatus.streaming;
-    final bool hasGeminiKey = profile.geminiApiKey.trim().isNotEmpty;
 
     return Scaffold(
       backgroundColor: AppTheme.background,
@@ -310,10 +309,9 @@ class CaretakerDashboardScreen extends StatelessWidget {
               const SizedBox(height: 8),
               _ReadinessRow(
                 icon: Icons.auto_awesome_rounded,
-                title: 'Gemini Room AI (#6)',
-                badge: hasGeminiKey ? 'KEY SET' : 'MISSING KEY',
-                color:
-                    hasGeminiKey ? AppTheme.alertSafe : AppTheme.alertCaution,
+                title: 'Room Description',
+                badge: 'AVAILABLE IN SESSION',
+                color: AppTheme.primaryCyan,
               ),
 
               const SizedBox(height: 22),
