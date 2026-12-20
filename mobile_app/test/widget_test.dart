@@ -7,6 +7,7 @@ import 'package:sensory_pin_app/models/app_config.dart';
 import 'package:sensory_pin_app/services/profile_storage_service.dart';
 import 'package:sensory_pin_app/ui/screens/assign_user_setup_screen.dart';
 import 'package:sensory_pin_app/ui/screens/assistive_session_screen.dart';
+import 'package:sensory_pin_app/ui/screens/perception_hud_screen.dart';
 import 'package:sensory_pin_app/ui/screens/role_selection_login_screen.dart';
 import 'package:sensory_pin_app/ui/screens/user_accessibility_home_screen.dart';
 import 'package:sensory_pin_app/ui/theme/app_theme.dart';
@@ -105,12 +106,57 @@ void main() {
     expect(find.text('DEVELOPER MODE'), findsOneWidget);
     expect(find.text('YOLOv8 Nano'), findsOneWidget);
     expect(find.text('YOLO26 Nano'), findsOneWidget);
+    expect(find.text('3. SILENT MAPS NAV HAPTICS (DEV)'), findsOneWidget);
 
     await tester.tap(find.text('Back to User Mode'));
     await tester.pumpAndSettle();
 
     expect(find.text('Caretaker Mode'), findsOneWidget);
   });
+
+  testWidgets(
+    'Developer Nav Haptics Lab triggers directional cues and HUD banner',
+    (WidgetTester tester) async {
+      late PerceptionController controller;
+      await tester.runAsync(() async {
+        controller = PerceptionController(
+          profileStorage: _InMemoryProfileStorage(),
+        );
+        await controller.ready;
+        await controller.setInputSource(InputSource.simulator);
+      });
+      addTearDown(controller.dispose);
+
+      await tester.pumpWidget(
+        ChangeNotifierProvider<PerceptionController>.value(
+          value: controller,
+          child: const MaterialApp(home: PerceptionHudScreen()),
+        ),
+      );
+      await tester.pump();
+
+      expect(find.text('Hardware Test Suite'), findsOneWidget);
+      await tester.tap(find.text('Hardware Test Suite'));
+      await tester.pump();
+
+      expect(find.text('NAV HAPTICS LAB (DEV)'), findsOneWidget);
+
+      await tester.ensureVisible(find.text('RIGHT'));
+      await tester.tap(find.text('RIGHT'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(controller.latestNavCue?.direction, NavDirection.right);
+      expect(find.text('NAV:R [NO-USB]'), findsOneWidget);
+
+      await tester.ensureVisible(find.text('Maps: "Turn left (35 m)"'));
+      await tester.tap(find.text('Maps: "Turn left (35 m)"'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 150));
+      expect(find.text('NAV:L [NO-USB]'), findsOneWidget);
+      expect(find.text('Turn left onto MG Road'), findsOneWidget);
+      expect(find.text('35 m'), findsOneWidget);
+    },
+  );
 
   testWidgets('AssignUserSetupScreen enforces Deaf-Blind zero-audio notice', (
     WidgetTester tester,
@@ -138,10 +184,7 @@ void main() {
     await tester.tap(find.text('Deaf-Blind Mode'));
     await tester.pumpAndSettle();
 
-    expect(
-      find.textContaining('Zero-Audio Guarantee'),
-      findsOneWidget,
-    );
+    expect(find.textContaining('Zero-Audio Guarantee'), findsOneWidget);
     expect(
       find.text('Automatically silenced in Deaf-Blind Mode.'),
       findsOneWidget,
@@ -241,7 +284,6 @@ void main() {
     expect(find.text('DEAF-BLIND MODE'), findsOneWidget);
     expect(find.text('Hold 3s to Unlock Caretaker Settings'), findsOneWidget);
 
-    // Scroll to lock guard and hold for 3 seconds
     final guardFinder = find.text('Hold 3s to Unlock Caretaker Settings');
     await tester.ensureVisible(guardFinder);
     final gesture = await tester.startGesture(tester.getCenter(guardFinder));
@@ -252,7 +294,6 @@ void main() {
 
     expect(find.text('Caretaker PIN Required'), findsOneWidget);
 
-    // Wrong PIN stays locked
     await tester.enterText(find.byType(TextField), '9999');
     await tester.tap(find.text('UNLOCK'));
     await tester.pumpAndSettle();
@@ -261,14 +302,12 @@ void main() {
       findsOneWidget,
     );
 
-    // Correct PIN unlocks Caretaker Dashboard
     await tester.enterText(find.byType(TextField), '1234');
     await tester.tap(find.text('UNLOCK'));
     await tester.pumpAndSettle();
     expect(find.text('CARETAKER DASHBOARD'), findsOneWidget);
     expect(find.text('HAND OFF TO USER MODE'), findsOneWidget);
 
-    // Caretaker Dashboard hands off directly to AssistiveSessionScreen in wearer mode.
     final dashboardHandoff = find.text('HAND OFF TO USER MODE');
     await tester.ensureVisible(dashboardHandoff);
     await tester.tap(dashboardHandoff);
@@ -316,18 +355,15 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // Obstacle zones
     controller.setSimulatedDistanceCm(35.0);
     await tester.pumpAndSettle();
     expect(find.text('DANGER OBSTACLE'), findsOneWidget);
     expect(find.text('35.0 cm'), findsOneWidget);
 
-    // Map turn (#4)
     await controller.simulateNavCue(NavDirection.left, distanceMeters: 30);
     await tester.pumpAndSettle();
     expect(find.text('Turn left in 30 m'), findsOneWidget);
 
-    // Call Override (#3)
     controller.simulateIncomingCall(caller: 'Caregiver');
     await tester.pumpAndSettle();
     expect(find.text('INCOMING CALL'), findsOneWidget);
@@ -338,7 +374,6 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('ACTIVE CALL'), findsNothing);
 
-    // Gemini Room AI (#6) with Deaf-Blind zero-TTS guarantee
     final describeFinder = find.text('DESCRIBE ROOM (GEMINI AI)');
     await tester.ensureVisible(describeFinder);
     await tester.tap(describeFinder);
@@ -346,7 +381,6 @@ void main() {
     expect(find.text('Doorway ahead, chair on right.'), findsOneWidget);
     expect(spokenTexts, isEmpty);
 
-    // Caretaker SOS
     final sosFinder = find.text('CARETAKER SOS (+919876543210)');
     await tester.ensureVisible(sosFinder);
     await tester.tap(sosFinder);

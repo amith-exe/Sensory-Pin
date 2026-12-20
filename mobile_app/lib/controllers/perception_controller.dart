@@ -3,31 +3,35 @@ import 'package:camera/camera.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import '../models/app_config.dart';
-import '../models/stream_frame.dart';
 import '../models/detection_result.dart';
-import '../services/usb_stream_service.dart';
-import '../services/phone_camera_service.dart';
-import '../services/yolo_service.dart';
-import '../services/haptic_service.dart';
-import '../services/profile_storage_service.dart';
-import '../services/profile_repository.dart';
+import '../models/stream_frame.dart';
 import '../services/call_service.dart';
-import '../services/map_nav_service.dart';
 import '../services/gemini_vision_service.dart';
-import '../services/tts_service.dart';
 import '../services/google_auth_service.dart';
+import '../services/haptic_service.dart';
+import '../services/nav_notification_service.dart';
+import '../services/phone_camera_service.dart';
+import '../services/profile_repository.dart';
+import '../services/profile_storage_service.dart';
+import '../services/tts_service.dart';
+import '../services/usb_stream_service.dart';
+import '../services/yolo_service.dart';
 
-/// Central state controller orchestrating the perception pipeline,
-/// USB OTG streaming, phone camera live YOLO inference, interactive simulator mode,
-/// assistive user profile persistence, call/nav/Gemini hooks, and haptic feedback.
+/// Central state controller orchestrating:
+/// - USB OTG streaming, phone camera live YOLO inference, and simulator mode
+/// - Caretaker <-> Wearer profile pairing, PIN lock & encrypted key sync (#5)
+/// - Phone call guard & priority override (#3)
+/// - Silent Maps background navigation + directional haptics & danger arbitration (#4)
+/// - Multimodal Gemini Room Describe + non-disruptive JPEG snapshot capture (#6)
+/// - Physical/virtual ESP32-S3 switch routing (#11)
 class PerceptionController extends ChangeNotifier {
   final UsbStreamService _usbService = UsbStreamService();
   final PhoneCameraService _cameraService = PhoneCameraService();
   final YoloService _yoloService = YoloService();
   final HapticService _hapticService = HapticService();
+  final NavNotificationService _navService;
   final ProfileRepository _profileRepository;
   final CallService _callService;
-  final MapNavService _mapNavService;
   final GeminiVisionService _geminiService;
   final TtsService _ttsService;
   final GoogleAuthService _googleAuthService;
@@ -48,6 +52,7 @@ class PerceptionController extends ChangeNotifier {
   int get latestDistanceMm => _latestDistanceMm;
   double get latestDistanceCm =>
       _latestDistanceMm > 0 ? _latestDistanceMm / 10.0 : 0.0;
+
   AlertLevel get alertLevel => AlertLevel.fromDistanceMm(
         _latestDistanceMm,
         dangerThresholdCm: _profile.dangerThresholdCm,
@@ -71,10 +76,9 @@ class PerceptionController extends ChangeNotifier {
       _connectionStatus == ConnectionStatus.connected;
 
   bool get hapticsEnabled => _hapticService.enabled;
-
   PhoneCameraService get cameraService => _cameraService;
 
-  // Assistive User Profile state
+  // Assistive User Profile state (#5)
   UserProfileConfig _profile = const UserProfileConfig();
   UserProfileConfig get profile => _profile;
 
@@ -110,12 +114,32 @@ class PerceptionController extends ChangeNotifier {
   Future<void> Function()? onRejectOrEndCallHook;
   Future<void> Function(bool muted)? onToggleCallMuteHook;
 
-  // Silent Map Navigation hooks (#4)
-  NavCue? _activeNavCue;
-  NavCue? get activeNavCue => _activeNavCue;
+  // Silent Maps Navigation Haptics (#4)
+  bool _navCueEnabled = true;
+  bool get navCueEnabled => _navCueEnabled;
+
+  bool _hasNavNotificationAccess = false;
+  bool get hasNavNotificationAccess => _hasNavNotificationAccess;
+  bool get hasMapNavAccess => _hasNavNotificationAccess;
+
+  bool _esp32NavTxEnabled = false;
+  bool get esp32NavTxEnabled => _esp32NavTxEnabled;
+
+  NavCue? _latestNavCue;
+  NavCue? get latestNavCue => _latestNavCue;
+  NavCue? get activeNavCue => _latestNavCue;
+
+  String? _lastMotorPacketPreview;
+  String? get lastMotorPacketPreview => _lastMotorPacketPreview;
+
+  String get lastHapticStatus => _hapticService.lastArbitrationNote;
 
   String? _lastVibrationPattern;
   String? get lastVibrationPattern => _lastVibrationPattern;
+
+  String? _lastFiredNavKey;
+  int? _lastFiredDistanceMeters;
+  DateTime _lastFiredNavTime = DateTime.fromMillisecondsSinceEpoch(0);
 
   Future<void> Function(NavDirection direction)? onNavVibrationHook;
 
@@ -139,12 +163,9 @@ class PerceptionController extends ChangeNotifier {
   bool _sosTriggered = false;
   bool get sosTriggered => _sosTriggered;
 
-  // Android Permission Readiness (#3 & #4)
+  // Android Call Permission Readiness (#3)
   bool _hasPhonePermission = false;
   bool get hasPhonePermission => _hasPhonePermission;
-
-  bool _hasMapNavAccess = false;
-  bool get hasMapNavAccess => _hasMapNavAccess;
 
   // Simulator Mode controls
   double _simulatedDistanceCm = 150.0;
@@ -152,12 +173,13 @@ class PerceptionController extends ChangeNotifier {
 
   bool _autoWalk = false;
   bool get autoWalk => _autoWalk;
-  double _walkDelta = -4.0; // Decreasing distance simulates walking toward obstacle
+  double _walkDelta = -4.0;
 
   StreamSubscription<StreamFrame>? _usbFrameSub;
   StreamSubscription<ConnectionStatus>? _usbStatusSub;
   StreamSubscription<NativeCallEvent>? _callEventSub;
   StreamSubscription<NavCue>? _navCueSub;
+  StreamSubscription<void>? _navClearedSub;
   Timer? _simulatorTimer;
 
   Future<void>? _initFuture;
@@ -170,8 +192,8 @@ class PerceptionController extends ChangeNotifier {
   PerceptionController({
     ProfileRepository? profileRepository,
     ProfileStorageService? profileStorage,
+    NavNotificationService? navService,
     CallService? callService,
-    MapNavService? mapNavService,
     GeminiVisionService? geminiService,
     TtsService? ttsService,
     GoogleAuthService? googleAuthService,
@@ -185,8 +207,8 @@ class PerceptionController extends ChangeNotifier {
     this.onSosAlertHook,
   })  : _profileRepository = profileRepository ??
             MockProfileRepository(storage: profileStorage),
+        _navService = navService ?? NavNotificationService(),
         _callService = callService ?? CallService(),
-        _mapNavService = mapNavService ?? MapNavService(),
         _geminiService = geminiService ?? GeminiVisionService(),
         _ttsService = ttsService ?? TtsService(),
         _googleAuthService = googleAuthService ?? GoogleAuthService() {
@@ -202,6 +224,7 @@ class PerceptionController extends ChangeNotifier {
     }
     _isProfileLoaded = true;
     _attachNativeStreams();
+    await _navService.startListening();
     await refreshPermissions();
     await _yoloService.initialize();
     notifyListeners();
@@ -215,6 +238,7 @@ class PerceptionController extends ChangeNotifier {
           onIncomingCallDetected(caller: event.caller);
           break;
         case CallStatus.active:
+          unawaited(stopAudioSpeaking());
           _callStatus = CallStatus.active;
           if (event.caller != null && event.caller!.trim().isNotEmpty) {
             _callerLabel = event.caller!.trim();
@@ -233,16 +257,32 @@ class PerceptionController extends ChangeNotifier {
       }
     });
 
-    _navCueSub ??= _mapNavService.navCues.listen((cue) {
+    _navCueSub ??= _navService.cueStream.listen((cue) {
       if (_disposed) return;
-      unawaited(updateNavCue(cue));
+      unawaited(_onNavCueReceived(cue));
+    });
+
+    _navClearedSub ??= _navService.clearedStream.listen((_) {
+      if (_disposed) return;
+      clearNavCue();
     });
   }
 
-  /// Refresh Android phone call and Google Maps notification listener permissions.
+  /// Refresh Android phone call and Maps notification listener permissions.
   Future<void> refreshPermissions() async {
     _hasPhonePermission = await _callService.hasPhonePermission();
-    _hasMapNavAccess = await _mapNavService.hasNotificationAccess();
+    await refreshNavPermission();
+  }
+
+  /// Check Android Notification Access permission status and sync cached cue.
+  Future<void> refreshNavPermission() async {
+    _hasNavNotificationAccess = await _navService.isNotificationAccessGranted();
+    if (_hasNavNotificationAccess && _navCueEnabled && _latestNavCue == null) {
+      final cached = await _navService.getLatestNavCue();
+      if (cached != null) {
+        _latestNavCue = cached;
+      }
+    }
     notifyListeners();
   }
 
@@ -253,9 +293,31 @@ class PerceptionController extends ChangeNotifier {
     return granted;
   }
 
+  Future<void> openNavPermissionSettings() async {
+    await _navService.openNotificationAccessSettings();
+  }
+
   Future<void> openMapNotificationSettings() async {
-    await _mapNavService.openNotificationAccessSettings();
+    await openNavPermissionSettings();
     await refreshPermissions();
+  }
+
+  /// Toggle silent background Maps navigation cue capture.
+  Future<void> toggleNavCues() async {
+    _navCueEnabled = !_navCueEnabled;
+    if (!_navCueEnabled) {
+      _latestNavCue = null;
+    } else {
+      await _navService.startListening();
+      await refreshNavPermission();
+    }
+    notifyListeners();
+  }
+
+  /// Toggle opt-in ESP32-S3 USB motor command TX forwarding.
+  void toggleEsp32NavTx() {
+    _esp32NavTxEnabled = !_esp32NavTxEnabled;
+    notifyListeners();
   }
 
   /// Update and persist user profile preferences reactively.
@@ -282,8 +344,11 @@ class PerceptionController extends ChangeNotifier {
     final UserProfileConfig base = config ?? _profile;
     final double nextDanger =
         (dangerThresholdCm ?? base.dangerThresholdCm).clamp(15.0, 250.0);
-    final double nextCaution = (cautionThresholdCm ?? base.cautionThresholdCm)
-        .clamp(nextDanger + 10.0, 350.0);
+    final double nextCaution =
+        (cautionThresholdCm ?? base.cautionThresholdCm).clamp(
+      nextDanger + 10.0,
+      350.0,
+    );
     final double nextRate =
         (ttsSpeechRate ?? base.ttsSpeechRate).clamp(0.1, 2.0);
 
@@ -309,6 +374,8 @@ class PerceptionController extends ChangeNotifier {
 
     _profile = updated;
     _hapticService.enabled = updated.hapticsEnabled;
+    _syncSettingsToSecureStore(updated);
+
     if (!updated.effectiveTtsEnabled && _isAudioSpeaking) {
       await stopAudioSpeaking();
     } else {
@@ -318,7 +385,9 @@ class PerceptionController extends ChangeNotifier {
     return await _profileRepository.saveActiveProfile(updated);
   }
 
-  /// Sign in with a Caretaker Gmail identifier (manual or Google Auth) and persist locally.
+  void _syncSettingsToSecureStore(UserProfileConfig updated) {}
+
+  /// Sign in with a Caretaker Gmail identifier and persist locally.
   Future<bool> signInWithCaretakerEmail(
     String email, {
     AuthProviderType authProvider = AuthProviderType.manual,
@@ -339,6 +408,7 @@ class PerceptionController extends ChangeNotifier {
       );
       _hapticService.enabled = _profile.hapticsEnabled;
       _isSettingsLocked = false;
+      _syncSettingsToSecureStore(_profile);
       notifyListeners();
       return await _profileRepository.saveActiveProfile(_profile);
     }
@@ -366,6 +436,7 @@ class PerceptionController extends ChangeNotifier {
     );
     _hapticService.enabled = _profile.hapticsEnabled;
     _isSettingsLocked = true;
+    _syncSettingsToSecureStore(_profile);
     notifyListeners();
     return await _profileRepository.saveActiveProfile(_profile);
   }
@@ -382,7 +453,7 @@ class PerceptionController extends ChangeNotifier {
     return result;
   }
 
-  /// Link a wearer directly to an assigned Caretaker email without requiring user setup.
+  /// Link a wearer directly to an assigned Caretaker email.
   Future<bool> linkWearerToCaretakerEmail(
     String email, {
     AuthProviderType authProvider = AuthProviderType.manual,
@@ -402,6 +473,7 @@ class PerceptionController extends ChangeNotifier {
     );
     _hapticService.enabled = _profile.hapticsEnabled;
     _isSettingsLocked = true;
+    _syncSettingsToSecureStore(_profile);
     notifyListeners();
     return await _profileRepository.saveActiveProfile(_profile);
   }
@@ -410,25 +482,21 @@ class PerceptionController extends ChangeNotifier {
   Map<String, dynamic> exportBackendPayload() {
     return _profile.toBackendPayload(
       hasPhonePermission: _hasPhonePermission,
-      hasMapNavAccess: _hasMapNavAccess,
+      hasMapNavAccess: _hasNavNotificationAccess,
     );
   }
 
-  /// Switch active app role between Caretaker Mode and User Accessibility Mode.
-  /// Entering User Accessibility Mode automatically locks settings behind the PIN guard.
   Future<bool> switchRole(UserRole role) async {
     _isSettingsLocked = role == UserRole.wearer;
     return await updateProfile(activeRole: role);
   }
 
-  /// Verify the 4-digit Caretaker PIN against the stored profile.
   bool verifyCaretakerPin(String pin) {
     final stored = _profile.caretakerPin.trim();
     if (stored.isEmpty) return false;
     return pin.trim() == stored;
   }
 
-  /// Unlock settings when a valid Caretaker PIN is supplied.
   bool unlockSettingsWithPin(String pin) {
     if (!verifyCaretakerPin(pin)) return false;
     _isSettingsLocked = false;
@@ -436,14 +504,12 @@ class PerceptionController extends ChangeNotifier {
     return true;
   }
 
-  /// Re-lock settings for User Accessibility Mode.
   void lockSettings() {
     _isSettingsLocked = true;
     notifyListeners();
   }
 
-  /// Assign and persist the full wearer profile from Caretaker Setup,
-  /// linking `caretakerEmail <-> userEmail` in [ProfileRepository].
+  /// Assign and persist the full wearer profile from Caretaker Setup.
   Future<bool> assignUserProfile({
     required String wearerName,
     String userEmail = '',
@@ -492,6 +558,8 @@ class PerceptionController extends ChangeNotifier {
 
     _profile = updated;
     _hapticService.enabled = updated.hapticsEnabled;
+    _syncSettingsToSecureStore(updated);
+
     if (!updated.effectiveTtsEnabled && _isAudioSpeaking) {
       await stopAudioSpeaking();
     } else {
@@ -517,7 +585,6 @@ class PerceptionController extends ChangeNotifier {
     return saved;
   }
 
-  /// Toggle between Navigation Mode and Deaf-Blind Mode.
   Future<bool> cycleAssistiveProfile() async {
     final nextMode = _profile.activeProfile == AssistiveProfile.navigation
         ? AssistiveProfile.deafBlind
@@ -527,6 +594,7 @@ class PerceptionController extends ChangeNotifier {
 
   /// Trigger or simulate an incoming phone call override (#3).
   void onIncomingCallDetected({String? caller}) {
+    unawaited(stopAudioSpeaking());
     final fallbackCaller = _profile.caregiverPhone.trim().isNotEmpty
         ? _profile.caregiverPhone.trim()
         : 'Incoming Call';
@@ -541,11 +609,9 @@ class PerceptionController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Convenience alias for Developer / Simulator call testing.
   void simulateIncomingCall({String? caller}) =>
       onIncomingCallDetected(caller: caller);
 
-  /// Answer an incoming ringing call (#3).
   Future<void> answerIncomingCall() async {
     if (_callStatus != CallStatus.ringing) return;
     _callStatus = CallStatus.active;
@@ -562,7 +628,6 @@ class PerceptionController extends ChangeNotifier {
     }
   }
 
-  /// Reject a ringing call or end an active call (#3).
   Future<void> rejectOrEndCall() async {
     if (_callStatus == CallStatus.idle) return;
     _callStatus = CallStatus.idle;
@@ -580,7 +645,6 @@ class PerceptionController extends ChangeNotifier {
     }
   }
 
-  /// Mute or unmute an active call (#3).
   Future<void> toggleCallMute() async {
     if (_callStatus != CallStatus.active) return;
     _isCallMuted = !_isCallMuted;
@@ -593,18 +657,107 @@ class PerceptionController extends ChangeNotifier {
     }
   }
 
-  /// Apply a live navigation cue (#4) and fire its directional haptic pattern.
-  Future<void> updateNavCue(NavCue? cue) async {
-    _activeNavCue = cue;
-    if (cue != null) {
-      await triggerTestVibration(cue.direction);
-    } else {
+  /// Developer helper: directly trigger a directional cue pattern + motor packet
+  Future<void> triggerDeveloperNavCue(NavDirection direction) async {
+    if (direction == NavDirection.none) return;
+    final cue = NavCue(
+      direction: direction,
+      rawTitle: 'Developer Test',
+      rawText: '${direction.label} (${direction.tactilePatternDesc})',
+      sourcePackage: 'dev.simulator',
+      timestamp: DateTime.now(),
+      isSimulated: true,
+    );
+    _latestNavCue = cue;
+    _lastVibrationPattern = 'NAV:${direction.code} (${direction.tactilePatternDesc})';
+    notifyListeners();
+    final packetFuture = _usbService.sendNavCueCommand(
+      direction,
+      transmitOverUsb: _esp32NavTxEnabled,
+    );
+    final hapticFuture = _hapticService.triggerNavCue(direction, force: true);
+    _lastMotorPacketPreview = await packetFuture;
+    notifyListeners();
+    await hapticFuture;
+    await onNavVibrationHook?.call(direction);
+    notifyListeners();
+  }
+
+  /// Developer helper: feed realistic Maps notification text through the live parser
+  Future<void> simulateMapsNotificationText(
+    String text, {
+    String title = 'Google Maps (Dev)',
+  }) async {
+    final cue = _navService.parseDeveloperInstruction(text, title: title);
+    if (cue == null) {
+      _lastMotorPacketPreview = 'IGNORED (no directional keyword)';
       notifyListeners();
+      return;
     }
+    await _onNavCueReceived(cue);
+  }
+
+  Future<void> _onNavCueReceived(NavCue cue) async {
+    if (_disposed || !_navCueEnabled) return;
+
+    _latestNavCue = cue;
+    notifyListeners();
+    final shouldFire = cue.isSimulated || _shouldFireNavCue(cue);
+    if (shouldFire) {
+      _lastFiredNavKey = cue.normalizedManeuverKey;
+      _lastFiredDistanceMeters = cue.distanceMeters;
+      _lastFiredNavTime = DateTime.now();
+      _lastVibrationPattern =
+          'NAV:${cue.direction.code} (${cue.direction.tactilePatternDesc})';
+
+      final packetFuture = _usbService.sendNavCueCommand(
+        cue.direction,
+        transmitOverUsb: _esp32NavTxEnabled,
+      );
+      final hapticFuture = _hapticService.triggerNavCue(
+        cue.direction,
+        force: cue.isSimulated,
+      );
+      _lastMotorPacketPreview = await packetFuture;
+      notifyListeners();
+      await hapticFuture;
+      await onNavVibrationHook?.call(cue.direction);
+    }
+    notifyListeners();
+  }
+
+  bool _shouldFireNavCue(NavCue cue) {
+    if (_lastFiredNavKey != cue.normalizedManeuverKey) {
+      return true;
+    }
+    if (cue.direction != NavDirection.arrived &&
+        cue.distanceMeters != null &&
+        cue.distanceMeters! <= 25 &&
+        (_lastFiredDistanceMeters == null || _lastFiredDistanceMeters! > 25)) {
+      return true;
+    }
+    final elapsedSec = DateTime.now().difference(_lastFiredNavTime).inSeconds;
+    if (cue.direction != NavDirection.arrived &&
+        cue.distanceMeters != null &&
+        cue.distanceMeters! <= 50 &&
+        elapsedSec >= 12) {
+      return true;
+    }
+    return false;
+  }
+
+  Future<void> updateNavCue(NavCue? cue) async {
+    if (cue == null) {
+      clearNavCue();
+      return;
+    }
+    await _onNavCueReceived(cue);
   }
 
   void clearNavCue() {
-    _activeNavCue = null;
+    _latestNavCue = null;
+    _lastFiredNavKey = null;
+    _lastFiredDistanceMeters = null;
     notifyListeners();
   }
 
@@ -613,35 +766,48 @@ class PerceptionController extends ChangeNotifier {
     NavDirection direction, {
     int distanceMeters = 40,
   }) async {
+    if (direction == NavDirection.none) return;
     final String instruction = switch (direction) {
       NavDirection.left => 'Turn left in $distanceMeters m',
       NavDirection.right => 'Turn right in $distanceMeters m',
       NavDirection.straight => 'Continue straight for $distanceMeters m',
       NavDirection.uTurn => 'Make a U-turn in $distanceMeters m',
       NavDirection.arrived => 'You have arrived at your destination',
+      NavDirection.none => '',
     };
-    await updateNavCue(
+    await _onNavCueReceived(
       NavCue(
         direction: direction,
-        instruction: instruction,
-        distanceMeters: direction == NavDirection.arrived ? null : distanceMeters,
+        rawTitle: instruction,
+        rawText: instruction,
+        distanceMeters:
+            direction == NavDirection.arrived ? null : distanceMeters,
+        isSimulated: true,
       ),
     );
   }
 
   /// Emit directional tactile feedback pattern for a map navigation direction.
   Future<void> triggerTestVibration(NavDirection direction) async {
-    _lastVibrationPattern = switch (direction) {
-      NavDirection.left => 'NAV:LEFT (2 crisp left pulses)',
-      NavDirection.right => 'NAV:RIGHT (2 crisp right pulses)',
-      NavDirection.straight => 'NAV:STRAIGHT (1 soft center pulse)',
-      NavDirection.uTurn => 'NAV:U_TURN (3 rapid pulses)',
-      NavDirection.arrived => 'NAV:ARRIVED (3 celebratory pulses)',
-    };
-    _hapticService.triggerNavPattern(direction);
-    unawaited(_usbService.sendCommand('NAV:${direction.shortCode}'));
+    if (direction == NavDirection.none) return;
+    _lastVibrationPattern =
+        'NAV:${direction.code} (${direction.tactilePatternDesc})';
+    _lastMotorPacketPreview = await _usbService.sendNavCueCommand(
+      direction,
+      transmitOverUsb: _esp32NavTxEnabled,
+    );
+    await _hapticService.triggerNavCue(direction, force: true);
     notifyListeners();
     await onNavVibrationHook?.call(direction);
+  }
+
+  /// Capture a single JPEG snapshot from the active ESP32 USB frame when available.
+  Future<Uint8List?> captureLatestJpeg() async {
+    final usbBytes = _latestFrame?.imageBytes;
+    if (usbBytes != null && usbBytes.isNotEmpty) {
+      return Uint8List.fromList(usbBytes);
+    }
+    return null;
   }
 
   /// Trigger on-demand Gemini Room / Scene description (#6).
@@ -657,7 +823,7 @@ class PerceptionController extends ChangeNotifier {
     notifyListeners();
 
     try {
-      final Uint8List? snapshot = await _captureCurrentSnapshot();
+      final Uint8List? snapshot = await captureLatestJpeg();
       final hook = onGeminiDescribeHook;
       if (hook != null) {
         final description = await hook(snapshot, _latestDistanceMm);
@@ -673,18 +839,19 @@ class PerceptionController extends ChangeNotifier {
         return;
       }
 
-      if (_profile.geminiApiKey.trim().isEmpty) {
+      final activeKey = _profile.geminiApiKey.trim();
+
+      if (activeKey.isEmpty) {
         _geminiState = _geminiState.copyWith(
           isLoading: false,
-          error:
-              'Gemini API key not configured. Add it in Caretaker Setup.',
+          error: 'Gemini API key not configured. Add it in Caretaker Setup or Settings.',
         );
         notifyListeners();
         return;
       }
 
       final description = await _geminiService.describeScene(
-        apiKey: _profile.geminiApiKey,
+        apiKey: activeKey,
         imageBytes: snapshot,
         distanceMm: _latestDistanceMm > 0 ? _latestDistanceMm : null,
         detectedLabels: _detections.map((d) => d.label).toList(),
@@ -707,20 +874,6 @@ class PerceptionController extends ChangeNotifier {
     }
   }
 
-  Future<Uint8List?> _captureCurrentSnapshot() async {
-    final usbBytes = _latestFrame?.imageBytes;
-    if (usbBytes != null && usbBytes.isNotEmpty) return usbBytes;
-
-    if (_cameraService.isInitialized && _cameraService.controller != null) {
-      try {
-        final file = await _cameraService.controller!.takePicture();
-        return await file.readAsBytes();
-      } catch (_) {}
-    }
-    return null;
-  }
-
-  /// Repeat the last Gemini room description (respecting Deaf-Blind zero-audio rule).
   Future<void> repeatLastGeminiDescription() async {
     final text = _geminiState.lastDescription;
     if (text == null || text.isEmpty) return;
@@ -730,7 +883,6 @@ class PerceptionController extends ChangeNotifier {
     await speakIfAllowed(text);
   }
 
-  /// Speak [text] only when Navigation Mode + TTS are active.
   Future<void> speakIfAllowed(String text) async {
     if (!effectiveTtsEnabled || text.trim().isEmpty) {
       _isAudioSpeaking = false;
@@ -751,7 +903,6 @@ class PerceptionController extends ChangeNotifier {
     }
   }
 
-  /// Immediately stop any active TTS speech output.
   Future<void> stopAudioSpeaking() async {
     _isAudioSpeaking = false;
     notifyListeners();
@@ -762,11 +913,11 @@ class PerceptionController extends ChangeNotifier {
     }
   }
 
-  /// Trigger an SOS alert (e.g. Switch 3 long-press or Caretaker SOS button).
   Future<void> triggerSosAlert() async {
     _sosTriggered = true;
     _lastVibrationPattern = 'SOS:ALERT (Urgent continuous pulse)';
     _hapticService.triggerSos();
+    unawaited(_usbService.sendCommand('SOS:ON'));
     notifyListeners();
     if (onSosAlertHook != null) {
       await onSosAlertHook!.call();
@@ -780,13 +931,12 @@ class PerceptionController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Route physical ESP32-S3 or virtual pin switch events (#11) by system priority:
+  /// Route physical ESP32-S3 or virtual pin switch events (#11) by priority:
   /// Incoming Call > Active Call > Active Speech > Idle/Navigating.
   Future<void> handleHardwareSwitchEvent(HardwareSwitchEvent event) async {
     _lastSwitchEvent = event;
     notifyListeners();
 
-    // 1. Incoming Call Priority Override
     if (_callStatus == CallStatus.ringing) {
       if (event.button == HardwareSwitchButton.action &&
           event.action == HardwareSwitchAction.tap) {
@@ -801,7 +951,6 @@ class PerceptionController extends ChangeNotifier {
       return;
     }
 
-    // 2. Active Call Ongoing
     if (_callStatus == CallStatus.active) {
       if ((event.button == HardwareSwitchButton.action &&
               event.action == HardwareSwitchAction.longPress) ||
@@ -818,7 +967,6 @@ class PerceptionController extends ChangeNotifier {
       return;
     }
 
-    // 3. Gemini / TTS Audio Speaking
     if (_isAudioSpeaking) {
       if (event.button == HardwareSwitchButton.action &&
           event.action == HardwareSwitchAction.tap) {
@@ -833,7 +981,6 @@ class PerceptionController extends ChangeNotifier {
       return;
     }
 
-    // 4. Idle / Navigating
     switch (event.button) {
       case HardwareSwitchButton.action:
         if (event.action == HardwareSwitchAction.tap) {
@@ -848,11 +995,12 @@ class PerceptionController extends ChangeNotifier {
       case HardwareSwitchButton.navSos:
         if (event.action == HardwareSwitchAction.longPress) {
           await triggerSosAlert();
-        } else if (_activeNavCue != null) {
-          await triggerTestVibration(_activeNavCue!.direction);
+        } else if (_latestNavCue != null) {
+          await triggerTestVibration(_latestNavCue!.direction);
         } else {
           _triggerObstacleHaptic();
-          _lastVibrationPattern = 'NAV:RE_PULSE (${alertLevel.name.toUpperCase()})';
+          _lastVibrationPattern =
+              'NAV:RE_PULSE (${alertLevel.name.toUpperCase()})';
           notifyListeners();
         }
         break;
@@ -864,14 +1012,12 @@ class PerceptionController extends ChangeNotifier {
     _hapticService.triggerAlert(alertLevel);
   }
 
-  /// Change active YOLO model (YOLOv8n vs YOLO26n)
   Future<void> setYoloModel(YoloModelType model) async {
     await (_initFuture ?? Future.value());
     await _yoloService.switchModel(model);
     notifyListeners();
   }
 
-  /// Switch input source between ESP32-S3 USB, Phone camera, and Simulator
   Future<void> setInputSource(InputSource source) async {
     if (_inputSource == source) return;
 
@@ -888,7 +1034,6 @@ class PerceptionController extends ChangeNotifier {
     }
   }
 
-  /// Toggle between front and back camera (when camera is active)
   Future<void> flipCamera() async {
     if (_inputSource == InputSource.phoneCamera ||
         _inputSource == InputSource.simulator) {
@@ -899,7 +1044,6 @@ class PerceptionController extends ChangeNotifier {
     }
   }
 
-  /// Set simulated distance from UI slider
   void setSimulatedDistanceCm(double cm) {
     _simulatedDistanceCm = cm.clamp(10.0, 350.0);
     _latestDistanceMm = (_simulatedDistanceCm * 10).round();
@@ -907,29 +1051,20 @@ class PerceptionController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Toggle automated obstacle approach / retreat oscillation
+  void setDistancePreset(double cm) => setSimulatedDistanceCm(cm);
+
   void toggleAutoWalk() {
     _autoWalk = !_autoWalk;
     notifyListeners();
   }
 
-  /// Quick distance preset for testing alerts
-  void setDistancePreset(double cm) {
-    _autoWalk = false;
-    setSimulatedDistanceCm(cm);
-  }
-
-  /// Toggle haptics feedback and persist the updated preference
   void toggleHaptics() {
-    _hasLocalProfileOverride = true;
-    final nextEnabled = !_hapticService.enabled;
-    _hapticService.enabled = nextEnabled;
-    _profile = _profile.copyWith(hapticsEnabled: nextEnabled);
+    _hapticService.enabled = !_hapticService.enabled;
+    _profile = _profile.copyWith(hapticsEnabled: _hapticService.enabled);
     notifyListeners();
     unawaited(_profileRepository.saveActiveProfile(_profile));
   }
 
-  /// Start the perception engine
   Future<bool> startPerception() async {
     await (_initFuture ?? Future.value());
 
@@ -940,6 +1075,17 @@ class PerceptionController extends ChangeNotifier {
     _fpsStartTime = DateTime.now();
     _isInferencing = false;
 
+    if (!_yoloService.isModelLoaded) {
+      await _yoloService.initialize();
+      if (!_yoloService.isModelLoaded) {
+        _errorMessage =
+            'Failed to load ${_yoloService.activeModel.name} model assets.';
+        _connectionStatus = ConnectionStatus.error;
+        notifyListeners();
+        return false;
+      }
+    }
+
     if (_inputSource == InputSource.esp32Usb) {
       return await _startUsbPerception();
     } else if (_inputSource == InputSource.phoneCamera) {
@@ -949,42 +1095,42 @@ class PerceptionController extends ChangeNotifier {
     }
   }
 
-  /// Start USB streaming perception from ESP32-S3
   Future<bool> _startUsbPerception() async {
     _connectionStatus = ConnectionStatus.connecting;
     notifyListeners();
 
     _usbStatusSub = _usbService.statusStream.listen((status) {
       _connectionStatus = status;
+      if (status == ConnectionStatus.disconnected) {
+        _latestFrame = null;
+        _detections = [];
+      }
       notifyListeners();
     });
-
-    final bool connected = await _usbService.connect();
-    if (!connected) {
-      _errorMessage =
-          "Could not connect to ESP32-S3. Please ensure USB-OTG cable is connected.";
-      _connectionStatus = ConnectionStatus.error;
-      notifyListeners();
-      return false;
-    }
 
     _usbFrameSub = _usbService.frameStream.listen((frame) {
       _latestFrame = frame;
       _latestDistanceMm = frame.distanceMm;
       _triggerObstacleHaptic();
-
-      if (!_isInferencing) {
-        _runUsbJpegInference(frame.imageBytes, frame.distanceMm);
-      } else {
-        notifyListeners();
-      }
+      _processUsbFrame(frame.imageBytes, frame.distanceMm);
     });
+
+    final bool connected = await _usbService.connect();
+    if (!connected) {
+      _errorMessage =
+          'No ESP32-S3 USB device detected. Plug in USB-C OTG or switch to Phone Camera.';
+      _connectionStatus = ConnectionStatus.error;
+      notifyListeners();
+      return false;
+    }
 
     return true;
   }
 
-  Future<void> _runUsbJpegInference(Uint8List jpegBytes, int distanceMm) async {
+  Future<void> _processUsbFrame(Uint8List jpegBytes, int distanceMm) async {
+    if (_disposed || _isInferencing) return;
     _isInferencing = true;
+
     try {
       final results = await _yoloService.detectFromJpeg(
         jpegBytes,
@@ -1000,21 +1146,19 @@ class PerceptionController extends ChangeNotifier {
     }
   }
 
-  /// Start phone camera perception with real on-device ONNX YOLO inference
   Future<bool> _startCameraPerception() async {
     _connectionStatus = ConnectionStatus.connecting;
     notifyListeners();
 
     final bool initialized = await _cameraService.initialize();
     if (!initialized) {
-      _errorMessage =
-          "Camera permission denied or no camera device available.";
+      _errorMessage = 'Camera permission denied or no camera device available.';
       _connectionStatus = ConnectionStatus.error;
       notifyListeners();
       return false;
     }
 
-    _latestDistanceMm = 0; // Camera-only mode has no physical LiDAR sensor
+    _latestDistanceMm = 0;
     _connectionStatus = ConnectionStatus.streaming;
     notifyListeners();
 
@@ -1053,12 +1197,10 @@ class PerceptionController extends ChangeNotifier {
     });
   }
 
-  /// Start interactive hardware simulator mode (NO ESP32 hardware required)
   Future<bool> _startSimulatorPerception() async {
     _connectionStatus = ConnectionStatus.connecting;
     notifyListeners();
 
-    // Use real device camera + real YOLO if available; synthetic grid fallback otherwise
     await _cameraService.initialize();
 
     _connectionStatus = ConnectionStatus.streaming;
@@ -1069,7 +1211,6 @@ class PerceptionController extends ChangeNotifier {
       await _cameraService.startImageStream(_onCameraFrame);
     }
 
-    // Run distance telemetry / auto-walk at 15 Hz matching VL53L5CX sampling rate
     _simulatorTimer =
         Timer.periodic(const Duration(milliseconds: 66), (timer) {
       if (_connectionStatus != ConnectionStatus.streaming) return;
@@ -1078,10 +1219,10 @@ class PerceptionController extends ChangeNotifier {
         _simulatedDistanceCm += _walkDelta;
         if (_simulatedDistanceCm <= 20.0) {
           _simulatedDistanceCm = 20.0;
-          _walkDelta = 4.0; // Walk backward
+          _walkDelta = 4.0;
         } else if (_simulatedDistanceCm >= 260.0) {
           _simulatedDistanceCm = 260.0;
-          _walkDelta = -4.0; // Walk forward toward obstacle
+          _walkDelta = -4.0;
         }
         _latestDistanceMm = (_simulatedDistanceCm * 10).round();
       }
@@ -1109,7 +1250,6 @@ class PerceptionController extends ChangeNotifier {
     }
   }
 
-  /// Stop the perception engine and disconnect hardware
   Future<void> stopPerception() async {
     await _usbFrameSub?.cancel();
     _usbFrameSub = null;
@@ -1148,8 +1288,10 @@ class PerceptionController extends ChangeNotifier {
     _usbStatusSub?.cancel();
     _callEventSub?.cancel();
     _navCueSub?.cancel();
+    _navClearedSub?.cancel();
     _simulatorTimer?.cancel();
     unawaited(_ttsService.stop());
+    _navService.dispose();
     _usbService.dispose();
     _cameraService.dispose();
     _yoloService.dispose();

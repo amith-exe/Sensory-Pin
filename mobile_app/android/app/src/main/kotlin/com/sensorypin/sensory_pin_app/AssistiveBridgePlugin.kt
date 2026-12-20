@@ -9,24 +9,21 @@ import android.os.Vibrator
 import android.os.VibratorManager
 import android.speech.tts.TextToSpeech
 import io.flutter.plugin.common.BinaryMessenger
-import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodChannel
 import java.util.Locale
 
 /**
- * Native bridge for Android TextToSpeech, distinct haptic waveforms,
- * and Google Maps notification listener access (#4 & #6).
+ * Native bridge for Android TextToSpeech fallback and custom tactile waveforms
+ * (#3 Call Ring, #6 Gemini Ticks, SOS). Map notification capture is handled by
+ * [NavNotificationListenerService] and [DirectionalHapticEngine].
  */
 class AssistiveBridgePlugin(private val context: Context) {
     companion object {
         private const val METHOD_CHANNEL = "com.sensorypin.sensory_pin_app/assistive"
-        private const val NAV_EVENT_CHANNEL = "com.sensorypin.sensory_pin_app/map_nav_events"
     }
 
-    private val mainHandler = Handler(Looper.getMainLooper())
     private var tts: TextToSpeech? = null
     private var ttsReady = false
-    private var navEventSink: EventChannel.EventSink? = null
 
     fun attach(messenger: BinaryMessenger) {
         tts = TextToSpeech(context.applicationContext) { status ->
@@ -55,31 +52,15 @@ class AssistiveBridgePlugin(private val context: Context) {
                     result.success(true)
                 }
                 "hasMapNotificationAccess" -> {
-                    result.success(MapNavListenerService.isNotificationAccessEnabled(context))
+                    result.success(NavNotificationListenerService.isNotificationAccessGranted(context))
                 }
                 "openMapNotificationSettings" -> {
-                    MapNavListenerService.openNotificationAccessSettings(context)
+                    NavNotificationListenerService.openNotificationAccessSettings(context)
                     result.success(true)
                 }
                 else -> result.notImplemented()
             }
         }
-
-        EventChannel(messenger, NAV_EVENT_CHANNEL).setStreamHandler(object : EventChannel.StreamHandler {
-            override fun onListen(arguments: Any?, events: EventChannel.EventSink?) {
-                navEventSink = events
-                MapNavListenerService.setNavEventListener { payload ->
-                    mainHandler.post {
-                        navEventSink?.success(payload)
-                    }
-                }
-            }
-
-            override fun onCancel(arguments: Any?) {
-                MapNavListenerService.setNavEventListener(null)
-                navEventSink = null
-            }
-        })
     }
 
     private fun speakText(text: String, speechRate: Float): Boolean {
@@ -111,8 +92,6 @@ class AssistiveBridgePlugin(private val context: Context) {
     }
 
     fun dispose() {
-        MapNavListenerService.setNavEventListener(null)
-        navEventSink = null
         tts?.stop()
         tts?.shutdown()
         tts = null

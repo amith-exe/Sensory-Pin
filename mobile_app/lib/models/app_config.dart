@@ -1,5 +1,7 @@
 library;
 
+export 'nav_cue.dart' show NavCue;
+
 /// Sensory-Pin Mobile App Configuration & Enums
 /// Version: 1.0.0-alpha
 
@@ -37,7 +39,8 @@ enum InputSource {
   ),
   simulator(
     title: 'Hardware Simulator (No Hardware)',
-    description: 'Interactive test mode with virtual LiDAR distance slider & auto-walk',
+    description:
+        'Interactive test mode with virtual LiDAR distance slider & auto-walk',
   );
 
   final String title;
@@ -83,7 +86,7 @@ enum UserRole {
   ),
   wearer(
     label: 'User Accessibility Mode',
-    subtitle: 'Enter Caretaker email to link to your assigned profile',
+    subtitle: 'Enter User email to link to your assigned profile',
   );
 
   final String label;
@@ -140,19 +143,55 @@ enum AssistiveProfile {
   }
 }
 
+/// Directional walking navigation cues derived from background Maps notifications
 enum NavDirection {
-  left(label: 'Turn Left', shortCode: 'LEFT'),
-  right(label: 'Turn Right', shortCode: 'RIGHT'),
-  straight(label: 'Go Straight', shortCode: 'STRAIGHT'),
-  uTurn(label: 'Make a U-Turn', shortCode: 'U_TURN'),
-  arrived(label: 'Arrived', shortCode: 'ARRIVED');
+  left(
+    code: 'LEFT',
+    shortCode: 'L',
+    label: 'Turn Left',
+    tactilePatternDesc: '2 short taps',
+  ),
+  right(
+    code: 'RIGHT',
+    shortCode: 'R',
+    label: 'Turn Right',
+    tactilePatternDesc: '1 long pulse',
+  ),
+  straight(
+    code: 'STRAIGHT',
+    shortCode: 'S',
+    label: 'Go Straight',
+    tactilePatternDesc: '1 brief tick',
+  ),
+  uTurn(
+    code: 'U_TURN',
+    shortCode: 'U',
+    label: 'Make a U-Turn',
+    tactilePatternDesc: '3 quick pulses',
+  ),
+  arrived(
+    code: 'ARRIVED',
+    shortCode: 'A',
+    label: 'Arrived',
+    tactilePatternDesc: '3-beat cadence',
+  ),
+  none(
+    code: 'NONE',
+    shortCode: '-',
+    label: 'No Cue',
+    tactilePatternDesc: 'Idle',
+  );
 
-  final String label;
+  final String code;
   final String shortCode;
+  final String label;
+  final String tactilePatternDesc;
 
   const NavDirection({
-    required this.label,
+    required this.code,
     required this.shortCode,
+    required this.label,
+    required this.tactilePatternDesc,
   });
 }
 
@@ -194,20 +233,6 @@ class HardwareSwitchEvent {
         action == HardwareSwitchAction.longPress ? 'Long Press' : 'Tap';
     return '$buttonLabel ($actionLabel)';
   }
-}
-
-class NavCue {
-  final NavDirection direction;
-  final String instruction;
-  final int? distanceMeters;
-  final DateTime timestamp;
-
-  NavCue({
-    required this.direction,
-    required this.instruction,
-    this.distanceMeters,
-    DateTime? timestamp,
-  }) : timestamp = timestamp ?? DateTime.now();
 }
 
 class GeminiDescribeState {
@@ -329,7 +354,7 @@ class UserProfileConfig {
     );
   }
 
-  Map<String, dynamic> toJson() {
+  Map<String, dynamic> toJson({bool includeSensitiveFields = true}) {
     return {
       'activeRole': activeRole.name,
       'authProvider': authProvider.name,
@@ -345,7 +370,7 @@ class UserProfileConfig {
       'ttsEnabled': ttsEnabled,
       'ttsSpeechRate': ttsSpeechRate,
       'caregiverPhone': caregiverPhone,
-      'geminiApiKey': geminiApiKey,
+      if (includeSensitiveFields) 'geminiApiKey': geminiApiKey,
       'hasCompletedSetup': hasCompletedSetup,
       'updatedAtIso': updatedAtIso,
     };
@@ -422,7 +447,8 @@ class UserProfileConfig {
       isProfileAssigned: json['isProfileAssigned'] is bool
           ? json['isProfileAssigned'] as bool
           : false,
-      activeProfile: AssistiveProfile.fromName(json['activeProfile'] as String?),
+      activeProfile:
+          AssistiveProfile.fromName(json['activeProfile'] as String?),
       dangerThresholdCm: danger,
       cautionThresholdCm: caution,
       hapticsEnabled: json['hapticsEnabled'] is bool

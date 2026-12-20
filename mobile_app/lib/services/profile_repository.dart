@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'dart:io';
+import 'package:flutter/foundation.dart';
 import '../models/app_config.dart';
 import 'profile_storage_service.dart';
 
@@ -13,8 +16,10 @@ abstract class ProfileRepository {
 }
 
 /// Local JSON + pre-seeded mock repository so User Mode and Caretaker Mode
-/// work immediately out of the box without a live backend.
+/// work immediately offline and preserve assigned Caretaker <-> User links across restarts.
 class MockProfileRepository implements ProfileRepository {
+  static const String _linksFileName = 'saved_profiles.json';
+
   final ProfileStorageService _storage;
   final Map<String, UserProfileConfig> _byUserEmail = {};
   final Map<String, UserProfileConfig> _byCaretakerEmail = {};
@@ -68,6 +73,8 @@ class MockProfileRepository implements ProfileRepository {
       _indexRecord(seed);
     }
 
+    await _loadPersistedLinks();
+
     final saved = await _storage.loadProfile();
     if (saved.isProfileAssigned ||
         saved.hasCaretakerEmail ||
@@ -84,6 +91,61 @@ class MockProfileRepository implements ProfileRepository {
     }
     if (cEmail.isNotEmpty) {
       _byCaretakerEmail[cEmail] = config;
+    }
+  }
+
+  Future<void> _loadPersistedLinks() async {
+    try {
+      if (!kIsWeb && !Platform.isAndroid && _storage.directoryProvider == null && _storage.filePath == null) {
+        return;
+      }
+      final dir = await _storage.resolveStorageDirectory();
+      if (dir == null) return;
+      final file = File('${dir.path}${Platform.pathSeparator}$_linksFileName');
+      if (!await file.exists()) return;
+      final raw = await file.readAsString();
+      if (raw.trim().isEmpty) return;
+      final decoded = jsonDecode(raw);
+      if (decoded is List) {
+        for (final item in decoded) {
+          if (item is Map) {
+            _indexRecord(
+              UserProfileConfig.fromJson(Map<String, dynamic>.from(item)),
+            );
+          }
+        }
+      }
+    } catch (e) {
+      debugPrint('[ProfileRepo] Failed loading persisted links: $e');
+    }
+  }
+
+  Future<void> _persistLinks() async {
+    try {
+      if (!kIsWeb && !Platform.isAndroid && _storage.directoryProvider == null && _storage.filePath == null) {
+        return;
+      }
+      final dir = await _storage.resolveStorageDirectory();
+      if (dir == null) return;
+      if (!await dir.exists()) {
+        await dir.create(recursive: true);
+      }
+      final file = File('${dir.path}${Platform.pathSeparator}$_linksFileName');
+      final unique = <String, UserProfileConfig>{};
+      for (final entry in [..._byCaretakerEmail.values, ..._byUserEmail.values]) {
+        final key =
+            '${entry.caretakerEmail.toLowerCase()}|${entry.userEmail.toLowerCase()}';
+        unique[key] = entry;
+      }
+      // Do not persist plaintext Gemini API keys in saved_profiles.json
+      final encoded = jsonEncode(
+        unique.values
+            .map((p) => p.toJson(includeSensitiveFields: false))
+            .toList(),
+      );
+      await file.writeAsString(encoded, flush: true);
+    } catch (e) {
+      debugPrint('[ProfileRepo] Failed persisting links: $e');
     }
   }
 
@@ -129,6 +191,7 @@ class MockProfileRepository implements ProfileRepository {
       updatedAtIso: DateTime.now().toUtc().toIso8601String(),
     );
     _indexRecord(normalized);
+    await _persistLinks();
     return await _storage.saveProfile(normalized);
   }
 

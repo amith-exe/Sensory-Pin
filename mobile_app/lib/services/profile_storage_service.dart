@@ -135,4 +135,16 @@ class ProfileStorageService {
       '${Directory.systemTemp.path}${Platform.pathSeparator}sensory_pin',
     );
   }
+
+  /// Resolve directory used for storing auxiliary repository cache files.
+  Future<Directory?> resolveStorageDirectory() async {
+    if (kIsWeb) return null;
+    if (filePath != null && filePath!.isNotEmpty) {
+      return File(filePath!).parent;
+    }
+    if (directoryProvider != null) {
+      return await directoryProvider!();
+    }
+    return await _resolveDefaultDirectory();
+  }
 }

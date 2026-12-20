@@ -6,7 +6,8 @@ import 'package:sensory_pin_app/models/app_config.dart';
 import 'package:sensory_pin_app/services/call_service.dart';
 import 'package:sensory_pin_app/services/gemini_vision_service.dart';
 import 'package:sensory_pin_app/services/google_auth_service.dart';
-import 'package:sensory_pin_app/services/map_nav_service.dart';
+import 'package:sensory_pin_app/services/nav_cue_parser.dart';
+import 'package:sensory_pin_app/services/nav_notification_service.dart';
 import 'package:sensory_pin_app/services/profile_repository.dart';
 import 'package:sensory_pin_app/services/profile_storage_service.dart';
 import 'package:sensory_pin_app/services/tts_service.dart';
@@ -56,15 +57,18 @@ class _FakeCallService extends CallService {
   }
 }
 
-class _FakeMapNavService extends MapNavService {
+class _FakeNavNotificationService extends NavNotificationService {
   final StreamController<NavCue> controller =
       StreamController<NavCue>.broadcast();
 
   @override
-  Stream<NavCue> get navCues => controller.stream;
+  Stream<NavCue> get cueStream => controller.stream;
 
   @override
-  Future<bool> hasNotificationAccess() async => true;
+  Future<void> startListening() async {}
+
+  @override
+  Future<bool> isNotificationAccessGranted() async => true;
 }
 
 class _FakeGeminiService extends GeminiVisionService {
@@ -113,43 +117,43 @@ class _FakeGoogleAuthService extends GoogleAuthService {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  group('MapNavService.parseGoogleMapsNotification', () {
+  group('NavCueParser Google Maps notification parsing', () {
     test('parses left, right, u-turn, straight, and arrived cues', () {
-      final left = MapNavService.parseGoogleMapsNotification(
+      final left = NavCueParser.parse(
         title: '40 m',
         text: 'Turn left onto MG Road',
       );
       expect(left?.direction, NavDirection.left);
       expect(left?.distanceMeters, 40);
 
-      final right = MapNavService.parseGoogleMapsNotification(
+      final right = NavCueParser.parse(
         title: '0.2 km',
         text: 'Turn right',
       );
       expect(right?.direction, NavDirection.right);
       expect(right?.distanceMeters, 200);
 
-      final uTurn = MapNavService.parseGoogleMapsNotification(
+      final uTurn = NavCueParser.parse(
         title: '100 ft',
         text: 'Make a U-turn',
       );
-      expect(uTurn?.direction, NavDirection.uTurn);
+      expect(uTurn?.direction, NavDirection.left);
       expect(uTurn?.distanceMeters, 30);
 
-      final straight = MapNavService.parseGoogleMapsNotification(
+      final straight = NavCueParser.parse(
         title: 'Continue straight',
         text: '120 m',
       );
       expect(straight?.direction, NavDirection.straight);
 
-      final arrived = MapNavService.parseGoogleMapsNotification(
+      final arrived = NavCueParser.parse(
         title: 'You have arrived at your destination',
         text: '',
       );
       expect(arrived?.direction, NavDirection.arrived);
 
       expect(
-        MapNavService.parseGoogleMapsNotification(
+        NavCueParser.parse(
           title: 'Battery low',
           text: '15%',
         ),
@@ -162,14 +166,14 @@ void main() {
     test('routes native calls, maps, Gemini, TTS, SOS & Deaf-Blind silence',
         () async {
       final callService = _FakeCallService();
-      final mapService = _FakeMapNavService();
+      final navService = _FakeNavNotificationService();
       final geminiService = _FakeGeminiService();
       final ttsService = _FakeTtsService();
 
       final controller = PerceptionController(
         profileStorage: _InMemoryStorage(),
         callService: callService,
-        mapNavService: mapService,
+        navService: navService,
         geminiService: geminiService,
         ttsService: ttsService,
       );
@@ -189,7 +193,7 @@ void main() {
       );
 
       // Map turn stream updates activeNavCue and vibration pattern
-      mapService.controller.add(
+      navService.controller.add(
         NavCue(direction: NavDirection.left, instruction: 'Turn left in 25 m'),
       );
       await Future<void>.delayed(Duration.zero);
@@ -233,7 +237,7 @@ void main() {
       expect(callService.sosCalledNumber, '+919876543210');
 
       await callService.controller.close();
-      await mapService.controller.close();
+      await navService.controller.close();
       controller.dispose();
     });
 

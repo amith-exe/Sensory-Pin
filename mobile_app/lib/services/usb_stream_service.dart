@@ -198,16 +198,52 @@ class UsbStreamService {
     }
   }
 
-  /// Send a newline-delimited command to ESP32-S3 when USB serial is open.
+  /// Format a compact ASCII motor command frame for ESP32-S3 haptic actuators.
+  static String? formatNavCuePacket(NavDirection direction) {
+    if (direction == NavDirection.none) return null;
+    return 'NAV:${direction.shortCode}\n';
+  }
+
+  /// Dispatch directional motor command to connected ESP32-S3 over USB-OTG
+  /// when [transmitOverUsb] is enabled; always returns the formatted packet tag.
+  Future<String?> sendNavCueCommand(
+    NavDirection direction, {
+    bool transmitOverUsb = false,
+  }) async {
+    final packet = formatNavCuePacket(direction);
+    if (packet == null) return null;
+
+    final isUsbOpen = _port != null &&
+        (_status == ConnectionStatus.connected ||
+            _status == ConnectionStatus.streaming);
+
+    if (transmitOverUsb && isUsbOpen) {
+      try {
+        await _port!.write(Uint8List.fromList(utf8.encode(packet)));
+        return '${packet.trim()} [TX OK]';
+      } catch (e) {
+        debugPrint('[USB] Failed to write nav command: $e');
+        return '${packet.trim()} [TX ERR]';
+      }
+    }
+
+    return '${packet.trim()} [${isUsbOpen ? "SIM" : "NO-USB"}]';
+  }
+
+  /// Send a general newline-terminated command to connected ESP32-S3 hardware
+  /// (e.g. `MODE:NAV`, `CALL:RING`, `AI:THINK`). Safely no-ops if disconnected.
   Future<bool> sendCommand(String command) async {
-    final port = _port;
-    if (port == null) return false;
+    final trimmed = command.trim();
+    if (trimmed.isEmpty) return false;
+    final isUsbOpen = _port != null &&
+        (_status == ConnectionStatus.connected ||
+            _status == ConnectionStatus.streaming);
+    if (!isUsbOpen) return false;
     try {
-      final line = command.endsWith('\n') ? command : '$command\n';
-      await port.write(Uint8List.fromList(utf8.encode(line)));
+      await _port!.write(Uint8List.fromList(utf8.encode('$trimmed\n')));
       return true;
     } catch (e) {
-      debugPrint('[USB] Failed to write command: $e');
+      debugPrint('[USB] Failed to send command ($trimmed): $e');
       return false;
     }
   }
