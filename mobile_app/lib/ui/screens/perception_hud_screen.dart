@@ -6,15 +6,27 @@ import '../../models/app_config.dart';
 import '../widgets/bounding_box_painter.dart';
 import '../widgets/distance_indicator.dart';
 import '../widgets/simulator_control_panel.dart';
+import '../widgets/virtual_switch_bar.dart';
+import 'gemini_assistant_screen.dart';
 
 /// Live perception HUD screen streaming video from the ESP32-S3 (or phone camera),
-/// displaying real-time ONNX YOLO bounding box predictions and LiDAR proximity warnings.
-class PerceptionHudScreen extends StatelessWidget {
+/// displaying real-time ONNX YOLO bounding box predictions, LiDAR proximity warnings,
+/// and active background Maps navigation haptic cues.
+class PerceptionHudScreen extends StatefulWidget {
   const PerceptionHudScreen({super.key});
+
+  @override
+  State<PerceptionHudScreen> createState() => _PerceptionHudScreenState();
+}
+
+class _PerceptionHudScreenState extends State<PerceptionHudScreen> {
+  bool _showDevLabInLiveMode = false;
 
   @override
   Widget build(BuildContext context) {
     final controller = context.watch<PerceptionController>();
+    final showDevPanel = controller.inputSource == InputSource.simulator ||
+        _showDevLabInLiveMode;
 
     return Scaffold(
       backgroundColor: Colors.black,
@@ -25,15 +37,25 @@ class PerceptionHudScreen extends StatelessWidget {
             // 1. Video + Synchronized YOLO Bounding Box Layer
             _buildVideoWithOverlay(controller),
 
-            // 2. Top Telemetry & Control Bar
+            // 2. Top Telemetry & Control Bar + Compact Nav Cue Pill
             Positioned(
               top: 12,
               left: 12,
               right: 12,
-              child: _buildTopTelemetryBar(context, controller),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _buildTopTelemetryBar(context, controller),
+                  if (controller.navCueEnabled &&
+                      controller.latestNavCue != null) ...[
+                    const SizedBox(height: 8),
+                    _buildNavCueBanner(controller),
+                  ],
+                ],
+              ),
             ),
 
-            // 3. Bottom Distance & Control Bar with Simulator Panel
+            // 3. Bottom Distance & Control Bar with Developer Simulator Panel
             Positioned(
               bottom: 16,
               left: 16,
@@ -42,14 +64,103 @@ class PerceptionHudScreen extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  if (controller.inputSource == InputSource.simulator)
+                  if (showDevPanel) ...[
+                    VirtualSwitchBar(controller: controller),
                     SimulatorControlPanel(controller: controller),
+                  ],
                   _buildBottomControlBar(context, controller),
                 ],
               ),
             ),
           ],
         ),
+      ),
+    );
+  }
+
+  Widget _buildNavCueBanner(PerceptionController controller) {
+    final cue = controller.latestNavCue!;
+    final IconData icon;
+    final Color accent;
+    switch (cue.direction) {
+      case NavDirection.left:
+        icon = Icons.turn_left_rounded;
+        accent = const Color(0xFF00E5FF);
+        break;
+      case NavDirection.right:
+        icon = Icons.turn_right_rounded;
+        accent = const Color(0xFF00E5FF);
+        break;
+      case NavDirection.straight:
+        icon = Icons.straight_rounded;
+        accent = const Color(0xFF00FF66);
+        break;
+      case NavDirection.uTurn:
+        icon = Icons.u_turn_left_rounded;
+        accent = const Color(0xFF00E5FF);
+        break;
+      case NavDirection.arrived:
+        icon = Icons.flag_rounded;
+        accent = const Color(0xFFFFB800);
+        break;
+      case NavDirection.none:
+        icon = Icons.navigation_rounded;
+        accent = Colors.white54;
+        break;
+    }
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: BoxDecoration(
+        color: const Color(0xFF131926).withValues(alpha: 0.9),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: accent.withValues(alpha: 0.7), width: 1.2),
+      ),
+      child: Row(
+        children: [
+          Icon(icon, color: accent, size: 22),
+          const SizedBox(width: 8),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+            decoration: BoxDecoration(
+              color: accent.withValues(alpha: 0.18),
+              borderRadius: BorderRadius.circular(6),
+            ),
+            child: Text(
+              cue.direction.code,
+              style: TextStyle(
+                color: accent,
+                fontSize: 10,
+                fontWeight: FontWeight.bold,
+                letterSpacing: 0.8,
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              cue.displayInstruction,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+          if (cue.distanceText.isNotEmpty) ...[
+            const SizedBox(width: 8),
+            Text(
+              cue.distanceText,
+              style: TextStyle(
+                color: accent,
+                fontSize: 12,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ],
+        ],
       ),
     );
   }
@@ -324,6 +435,23 @@ class PerceptionHudScreen extends StatelessWidget {
             ),
           ),
 
+        // Dev Lab Toggle (for live camera / ESP32 developer testing)
+        if (controller.inputSource != InputSource.simulator)
+          IconButton(
+            onPressed: () =>
+                setState(() => _showDevLabInLiveMode = !_showDevLabInLiveMode),
+            icon: Icon(
+              Icons.tune_rounded,
+              color: _showDevLabInLiveMode
+                  ? const Color(0xFF00E5FF)
+                  : Colors.white60,
+              size: 20,
+            ),
+            style: IconButton.styleFrom(
+              backgroundColor: const Color(0xFF131926).withValues(alpha: 0.85),
+            ),
+          ),
+
         // Haptic Toggle Button
         IconButton(
           onPressed: () => controller.toggleHaptics(),
@@ -358,6 +486,34 @@ class PerceptionHudScreen extends StatelessWidget {
         ),
 
         const Spacer(),
+
+        // Gemini Visual Assistant Entry Button
+        Semantics(
+          button: true,
+          label: 'Open Gemini Visual Assistant',
+          child: FloatingActionButton.small(
+            heroTag: 'gemini_assistant',
+            tooltip: 'Gemini Visual Assistant',
+            onPressed: () {
+              Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => const GeminiAssistantScreen(),
+                ),
+              );
+            },
+            backgroundColor: const Color(0xFF00E5FF),
+            foregroundColor: Colors.black,
+            child: const Text(
+              'GEMINI',
+              style: TextStyle(
+                fontSize: 9,
+                fontWeight: FontWeight.w900,
+                letterSpacing: 0.4,
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(width: 8),
 
         // Source Switch Button (ESP32 USB <-> Phone Camera <-> Simulator)
         FloatingActionButton.small(

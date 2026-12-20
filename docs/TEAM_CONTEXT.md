@@ -103,6 +103,7 @@ If you use an AI coding agent on your laptop, giving it the right context files 
 | [`docs/TEAM_CONTEXT.md`](TEAM_CONTEXT.md) | This onboarding guide, local `.onnx` regeneration steps, and active roadmap. |
 | [`docs/MODEL_DETECTION_CLASSES.md`](MODEL_DETECTION_CLASSES.md) | Exact COCO-80 labels (`0–79`), `320x320` / `[1, 84, 2100]` tensor spec, and missing classes. |
 | [`docs/HARDWARE_ARCHITECTURE_GUIDE.md`](HARDWARE_ARCHITECTURE_GUIDE.md) | Verified ESP32-S3 GPIO pinout, PSRAM/DVP/I2C architecture, and 6-byte USB packet spec. |
+| [`docs/HARDWARE_UX_AND_WIRING_SPEC.md`](HARDWARE_UX_AND_WIRING_SPEC.md) | **Finalized hardware UX, exact GPIO wiring (`3` motors + `3` switches), MOSFET/NPN schematic & USB current budget.** |
 | [`.github/CODEOWNERS`](../.github/CODEOWNERS) | Repository owner (`@amith-exe`). |
 
 *(Tip for **Claude Code** or tools that look for `CLAUDE.md` instead of `AGENTS.md`: tell the agent `"Read AGENTS.md and docs/TEAM_CONTEXT.md first"` at the start of a session.)*
@@ -145,6 +146,7 @@ Point your agent directly to these files so it edits cleanly without guessing:
 | [`docs/NEXT_PHASE_PLAN.md`](NEXT_PHASE_PLAN.md) | Prioritized next-phase plan, App UI flow, Hardware Switch flow & Gemini/Maps specs |
 | [`docs/MODEL_DETECTION_CLASSES.md`](MODEL_DETECTION_CLASSES.md) | All 80 supported COCO classes & model tensor specs |
 | [`docs/HARDWARE_ARCHITECTURE_GUIDE.md`](HARDWARE_ARCHITECTURE_GUIDE.md) | Pinout, PSRAM, DMA, I2C buses, USB protocol & wireless roadmap |
+| [`docs/HARDWARE_UX_AND_WIRING_SPEC.md`](HARDWARE_UX_AND_WIRING_SPEC.md) | Finalized scope matrix, 3-motor & 3-switch schematic, current budget & hardware UX |
 | [`docs/hardware_setup_guide.md`](hardware_setup_guide.md) | Hardware wiring & setup guide |
 | [`docs/PLATFORMIO_USER_GUIDE.md`](PLATFORMIO_USER_GUIDE.md) | Building & flashing ESP32-S3 firmware |
 | [`mobile_app/README.md`](../mobile_app/README.md) | Flutter mobile app architecture & usage |
