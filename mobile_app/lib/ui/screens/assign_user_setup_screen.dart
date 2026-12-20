@@ -7,8 +7,7 @@ import '../theme/app_theme.dart';
 import 'caretaker_dashboard_screen.dart';
 
 /// Caretaker setup screen for configuring and assigning a wearer profile
-/// (name, assistive mode, proximity thresholds, emergency phone, Gemini API key,
-/// permissions, and 4-digit Caretaker unlock PIN).
+/// (name, assistive mode, alert thresholds, emergency contact, and lock PIN).
 class AssignUserSetupScreen extends StatefulWidget {
   final bool isEditing;
 
@@ -26,7 +25,6 @@ class _AssignUserSetupScreenState extends State<AssignUserSetupScreen> {
   late final TextEditingController _userEmailController;
   late final TextEditingController _wearerNameController;
   late final TextEditingController _phoneController;
-  late final TextEditingController _apiKeyController;
   late final TextEditingController _pinController;
 
   late AuthProviderType _authProvider;
@@ -37,13 +35,9 @@ class _AssignUserSetupScreenState extends State<AssignUserSetupScreen> {
   late bool _ttsEnabled;
   late double _ttsSpeechRate;
 
-  bool _obscureApiKey = true;
   bool _obscurePin = true;
   bool _isSaving = false;
-  bool _isTestingGemini = false;
   String? _validationError;
-  String? _geminiFeedback;
-  bool _geminiError = false;
 
   @override
   void initState() {
@@ -54,7 +48,6 @@ class _AssignUserSetupScreenState extends State<AssignUserSetupScreen> {
     _userEmailController = TextEditingController(text: profile.userEmail);
     _wearerNameController = TextEditingController(text: profile.wearerName);
     _phoneController = TextEditingController(text: profile.caregiverPhone);
-    _apiKeyController = TextEditingController(text: profile.geminiApiKey);
     _pinController = TextEditingController(text: profile.caretakerPin);
 
     _authProvider = profile.authProvider;
@@ -75,7 +68,6 @@ class _AssignUserSetupScreenState extends State<AssignUserSetupScreen> {
     _userEmailController.dispose();
     _wearerNameController.dispose();
     _phoneController.dispose();
-    _apiKeyController.dispose();
     _pinController.dispose();
     super.dispose();
   }
@@ -97,31 +89,6 @@ class _AssignUserSetupScreenState extends State<AssignUserSetupScreen> {
 
   bool get _isDeafBlind => _selectedProfile == AssistiveProfile.deafBlind;
 
-  Future<void> _testGeminiHook() async {
-    final controller = context.read<PerceptionController>();
-    setState(() {
-      _isTestingGemini = true;
-      _geminiFeedback = null;
-      _geminiError = false;
-    });
-
-    await controller.updateProfile(
-      geminiApiKey: _apiKeyController.text.trim(),
-      activeProfile: _selectedProfile,
-      ttsEnabled: _isDeafBlind ? false : _ttsEnabled,
-    );
-    await controller.describeCurrentScene();
-
-    if (!mounted) return;
-    final state = controller.geminiState;
-    setState(() {
-      _isTestingGemini = false;
-      _geminiError = state.error != null;
-      _geminiFeedback =
-          state.error ?? state.lastDescription ?? 'Gemini hook responded.';
-    });
-  }
-
   Future<void> _saveAndAssign() async {
     final caretakerEmail = _caretakerEmailController.text.trim().toLowerCase();
     final userEmail = _userEmailController.text.trim().toLowerCase();
@@ -142,7 +109,7 @@ class _AssignUserSetupScreenState extends State<AssignUserSetupScreen> {
     }
     if (pin.length != 4 || int.tryParse(pin) == null) {
       setState(
-        () => _validationError = 'Please set a valid 4-digit Caretaker PIN.',
+        () => _validationError = 'Enter a valid 4-digit Settings Lock PIN.',
       );
       return;
     }
@@ -166,7 +133,6 @@ class _AssignUserSetupScreenState extends State<AssignUserSetupScreen> {
       dangerThresholdCm: _dangerThresholdCm,
       cautionThresholdCm: safeCaution,
       caregiverPhone: _phoneController.text.trim(),
-      geminiApiKey: _apiKeyController.text.trim(),
       caretakerPin: pin,
       hapticsEnabled: _hapticsEnabled,
       ttsEnabled: _ttsEnabled,
@@ -179,7 +145,7 @@ class _AssignUserSetupScreenState extends State<AssignUserSetupScreen> {
     if (widget.isEditing && Navigator.of(context).canPop()) {
       Navigator.of(context).pop(true);
     } else {
-      Navigator.of(context).pushReplacement(
+      Navigator.of(context).push(
         MaterialPageRoute(builder: (_) => const CaretakerDashboardScreen()),
       );
     }
@@ -191,7 +157,7 @@ class _AssignUserSetupScreenState extends State<AssignUserSetupScreen> {
         content: Semantics(
           liveRegion: true,
           child: Text(
-            '$permissionName Android permission flow will be connected in Step 4.',
+            'Review $permissionName access in Android settings.',
           ),
         ),
         backgroundColor: AppTheme.surfaceLight,
@@ -204,7 +170,9 @@ class _AssignUserSetupScreenState extends State<AssignUserSetupScreen> {
   Widget build(BuildContext context) {
     final controller = context.watch<PerceptionController>();
 
-    return Scaffold(
+    return PopScope(
+      canPop: true,
+      child: Scaffold(
       backgroundColor: AppTheme.background,
       appBar: AppBar(
         leading: Navigator.of(context).canPop()
@@ -224,7 +192,7 @@ class _AssignUserSetupScreenState extends State<AssignUserSetupScreen> {
                 ),
               )
             : null,
-        title: const Text('ASSIGN USER SETUP'),
+        title: const Text('Set Up Wearer Profile'),
       ),
       body: SafeArea(
         child: SingleChildScrollView(
@@ -306,7 +274,7 @@ class _AssignUserSetupScreenState extends State<AssignUserSetupScreen> {
                 controller: _wearerNameController,
                 style: const TextStyle(color: Colors.white),
                 decoration: InputDecoration(
-                  labelText: 'Wearer Name',
+                  labelText: "User's Name",
                   labelStyle: const TextStyle(color: Colors.white70),
                   hintText: 'e.g. Ananya',
                   hintStyle: const TextStyle(color: Colors.white38),
@@ -493,9 +461,9 @@ class _AssignUserSetupScreenState extends State<AssignUserSetupScreen> {
 
               const SizedBox(height: 22),
 
-              // 4. Emergency Phone & Gemini API Key
+              // 4. Emergency contact
               const Text(
-                '4. EMERGENCY PHONE & GEMINI AI (#6)',
+                '4. EMERGENCY CONTACT',
                 style: AppTheme.sectionHeaderStyle,
               ),
               const SizedBox(height: 10),
@@ -507,7 +475,7 @@ class _AssignUserSetupScreenState extends State<AssignUserSetupScreen> {
                   keyboardType: TextInputType.phone,
                   style: const TextStyle(color: Colors.white),
                   decoration: InputDecoration(
-                    labelText: 'Emergency / Caregiver Phone',
+                    labelText: 'Emergency Contact Number',
                     labelStyle: const TextStyle(color: Colors.white70),
                     hintText: '+91 XXXXX XXXXX',
                     hintStyle: const TextStyle(color: Colors.white38),
@@ -524,71 +492,6 @@ class _AssignUserSetupScreenState extends State<AssignUserSetupScreen> {
                   ),
                 ),
               ),
-              const SizedBox(height: 12),
-              Semantics(
-                textField: true,
-                label: 'Gemini API key stored locally',
-                child: TextField(
-                  controller: _apiKeyController,
-                  obscureText: _obscureApiKey,
-                  style: const TextStyle(color: Colors.white),
-                  decoration: InputDecoration(
-                    labelText: 'Gemini API Key (Local Only)',
-                    labelStyle: const TextStyle(color: Colors.white70),
-                    hintText: 'Enter Gemini API key',
-                    hintStyle: const TextStyle(color: Colors.white38),
-                    prefixIcon: const Icon(
-                      Icons.auto_awesome_rounded,
-                      color: AppTheme.primaryCyan,
-                    ),
-                    suffixIcon: IconButton(
-                      constraints: const BoxConstraints(
-                        minWidth: AppTheme.minTouchTargetSize,
-                        minHeight: AppTheme.minTouchTargetSize,
-                      ),
-                      icon: Icon(
-                        _obscureApiKey
-                            ? Icons.visibility_rounded
-                            : Icons.visibility_off_rounded,
-                        color: Colors.white70,
-                      ),
-                      onPressed: () =>
-                          setState(() => _obscureApiKey = !_obscureApiKey),
-                    ),
-                    filled: true,
-                    fillColor: AppTheme.surface,
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(14),
-                      borderSide: const BorderSide(color: AppTheme.surfaceLight),
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 8),
-              Align(
-                alignment: Alignment.centerRight,
-                child: OutlinedButton(
-                  onPressed: _isTestingGemini ? null : _testGeminiHook,
-                  style: AppTheme.secondaryActionButtonStyle(),
-                  child: Text(_isTestingGemini ? 'Testing...' : 'Test Gemini'),
-                ),
-              ),
-              if (_geminiFeedback != null) ...[
-                const SizedBox(height: 8),
-                Semantics(
-                  liveRegion: true,
-                  child: Text(
-                    _geminiFeedback!,
-                    style: TextStyle(
-                      color: _geminiError
-                          ? AppTheme.alertDanger
-                          : AppTheme.alertSafe,
-                      fontSize: 12,
-                    ),
-                  ),
-                ),
-              ],
-
               const SizedBox(height: 22),
 
               // 5. Android Permissions
@@ -628,9 +531,9 @@ class _AssignUserSetupScreenState extends State<AssignUserSetupScreen> {
 
               const SizedBox(height: 22),
 
-              // 6. 4-Digit Caretaker Unlock PIN
+              // 6. Settings lock PIN
               const Text(
-                '6. 4-DIGIT CARETAKER UNLOCK PIN',
+                '6. SETTINGS LOCK PIN',
                 style: AppTheme.sectionHeaderStyle,
               ),
               const SizedBox(height: 8),
@@ -641,7 +544,7 @@ class _AssignUserSetupScreenState extends State<AssignUserSetupScreen> {
               const SizedBox(height: 10),
               Semantics(
                 textField: true,
-                label: '4-digit Caretaker unlock PIN',
+                label: 'Settings Lock PIN',
                 child: TextField(
                   controller: _pinController,
                   obscureText: _obscurePin,
@@ -723,7 +626,7 @@ class _AssignUserSetupScreenState extends State<AssignUserSetupScreen> {
                   style: AppTheme.primaryCtaButtonStyle(),
                   icon: const Icon(Icons.check_rounded, size: 24),
                   label: Text(
-                    _isSaving ? 'SAVING...' : 'SAVE & ASSIGN PROFILE',
+                    _isSaving ? 'SAVING...' : 'Save & Finish Setup',
                   ),
                 ),
               ),
@@ -731,6 +634,7 @@ class _AssignUserSetupScreenState extends State<AssignUserSetupScreen> {
             ],
           ),
         ),
+      ),
       ),
     );
   }

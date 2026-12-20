@@ -117,6 +117,9 @@ enum AuthProviderType {
   }
 }
 
+enum DisabilityType { blindLowVision, deafBlind, hardOfHearingDeaf }
+enum AlertPreset { close, balanced, wide }
+
 enum AssistiveProfile {
   navigation(
     title: 'Navigation Mode',
@@ -265,6 +268,15 @@ class GeminiDescribeState {
 }
 
 class UserProfileConfig {
+  final bool voiceGuidanceEnabled;
+  final double speechSpeed;
+  final DisabilityType disabilityType;
+  final AlertPreset alertPreset;
+  final double vibrationStrength;
+  final String emergencyPhone;
+  final String lockPin;
+  final String pairId;
+  final String? authSessionState;
   final UserRole activeRole;
   final AuthProviderType authProvider;
   final String wearerName;
@@ -284,6 +296,15 @@ class UserProfileConfig {
   final String? updatedAtIso;
 
   const UserProfileConfig({
+    this.voiceGuidanceEnabled = true,
+    this.speechSpeed = 0.50,
+    this.disabilityType = DisabilityType.blindLowVision,
+    this.alertPreset = AlertPreset.balanced,
+    this.vibrationStrength = 1.0,
+    this.emergencyPhone = '',
+    this.lockPin = '',
+    this.pairId = '',
+    this.authSessionState,
     this.activeRole = UserRole.caretaker,
     this.authProvider = AuthProviderType.manual,
     this.wearerName = '',
@@ -315,6 +336,15 @@ class UserProfileConfig {
   bool get hasCaretakerPin => caretakerPin.trim().length == 4;
 
   UserProfileConfig copyWith({
+    bool? voiceGuidanceEnabled,
+    double? speechSpeed,
+    DisabilityType? disabilityType,
+    AlertPreset? alertPreset,
+    double? vibrationStrength,
+    String? emergencyPhone,
+    String? lockPin,
+    String? pairId,
+    String? authSessionState,
     UserRole? activeRole,
     AuthProviderType? authProvider,
     String? wearerName,
@@ -334,6 +364,15 @@ class UserProfileConfig {
     String? updatedAtIso,
   }) {
     return UserProfileConfig(
+      voiceGuidanceEnabled: voiceGuidanceEnabled ?? this.voiceGuidanceEnabled,
+      speechSpeed: speechSpeed ?? this.speechSpeed,
+      disabilityType: disabilityType ?? this.disabilityType,
+      alertPreset: alertPreset ?? this.alertPreset,
+      vibrationStrength: vibrationStrength ?? this.vibrationStrength,
+      emergencyPhone: emergencyPhone ?? this.emergencyPhone,
+      lockPin: lockPin ?? this.lockPin,
+      pairId: pairId ?? this.pairId,
+      authSessionState: authSessionState ?? this.authSessionState,
       activeRole: activeRole ?? this.activeRole,
       authProvider: authProvider ?? this.authProvider,
       wearerName: wearerName ?? this.wearerName,
@@ -357,6 +396,15 @@ class UserProfileConfig {
   Map<String, dynamic> toJson({bool includeSensitiveFields = true}) {
     return {
       'activeRole': activeRole.name,
+      'voiceGuidanceEnabled': voiceGuidanceEnabled,
+      'speechSpeed': speechSpeed,
+      'disabilityType': disabilityType.name,
+      'alertPreset': alertPreset.name,
+      'vibrationStrength': vibrationStrength,
+      'emergencyPhone': emergencyPhone,
+      'lockPin': lockPin,
+      'pairId': pairId,
+      'authSessionState': authSessionState,
       'authProvider': authProvider.name,
       'wearerName': wearerName,
       'userEmail': userEmail,
@@ -435,6 +483,15 @@ class UserProfileConfig {
 
     return UserProfileConfig(
       activeRole: UserRole.fromName(json['activeRole'] as String?),
+      voiceGuidanceEnabled: json['voiceGuidanceEnabled'] as bool? ?? json['ttsEnabled'] as bool? ?? true,
+      speechSpeed: (json['speechSpeed'] as num?)?.toDouble() ?? (json['ttsSpeechRate'] as num?)?.toDouble() ?? 0.50,
+      disabilityType: DisabilityType.values.firstWhere((v) => v.name == json['disabilityType'], orElse: () => DisabilityType.blindLowVision),
+      alertPreset: AlertPreset.values.firstWhere((v) => v.name == json['alertPreset'], orElse: () => AlertPreset.balanced),
+      vibrationStrength: (json['vibrationStrength'] as num?)?.toDouble() ?? 1.0,
+      emergencyPhone: json['emergencyPhone'] as String? ?? json['caregiverPhone'] as String? ?? '',
+      lockPin: json['lockPin'] as String? ?? json['caretakerPin'] as String? ?? '',
+      pairId: json['pairId'] as String? ?? '',
+      authSessionState: json['authSessionState'] as String?,
       authProvider: AuthProviderType.fromName(json['authProvider'] as String?),
       wearerName:
           json['wearerName'] is String ? json['wearerName'] as String : '',

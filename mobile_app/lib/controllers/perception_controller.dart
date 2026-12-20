@@ -553,6 +553,11 @@ class PerceptionController extends ChangeNotifier {
       hapticsEnabled: hapticsEnabled,
       ttsEnabled: ttsEnabled,
       ttsSpeechRate: nextRate,
+      voiceGuidanceEnabled: ttsEnabled,
+      speechSpeed: nextRate,
+      emergencyPhone: caregiverPhone.trim(),
+      lockPin: caretakerPin.trim(),
+      pairId: '${(caretakerEmail ?? _profile.caretakerEmail).trim().toLowerCase()}|${(userEmail.trim().isNotEmpty ? userEmail : _profile.userEmail).trim().toLowerCase()}',
       updatedAtIso: DateTime.now().toUtc().toIso8601String(),
     );
 

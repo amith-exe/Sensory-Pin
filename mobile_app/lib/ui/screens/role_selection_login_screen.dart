@@ -34,7 +34,9 @@ class RoleSelectionLoginScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final controller = context.watch<PerceptionController>();
 
-    return Scaffold(
+    return PopScope(
+      canPop: true,
+      child: Scaffold(
       backgroundColor: AppTheme.background,
       body: SafeArea(
         child: LayoutBuilder(
@@ -129,6 +131,7 @@ class RoleSelectionLoginScreen extends StatelessWidget {
             );
           },
         ),
+      ),
       ),
     );
   }
@@ -238,20 +241,21 @@ class _UserEmailLoginScreenState extends State<UserEmailLoginScreen> {
 
     if (!linked) {
       setState(() {
-        _errorText = 'No caretaker link found for $email.';
+        _errorText = 'No linked profile found.';
       });
       return;
     }
 
-    Navigator.of(context).pushAndRemoveUntil(
+    Navigator.of(context).push(
       MaterialPageRoute(builder: (_) => const UserAccessibilityHomeScreen()),
-      (route) => false,
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    return PopScope(
+      canPop: true,
+      child: Scaffold(
       backgroundColor: AppTheme.background,
       appBar: AppBar(
         leading: Semantics(
@@ -349,6 +353,7 @@ class _UserEmailLoginScreenState extends State<UserEmailLoginScreen> {
             ],
           ),
         ),
+      ),
       ),
     );
   }
