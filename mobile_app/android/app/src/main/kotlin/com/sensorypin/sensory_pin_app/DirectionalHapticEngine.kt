@@ -19,6 +19,7 @@ class DirectionalHapticEngine(private val context: Context) {
         private val PATTERN_LEFT = longArrayOf(0, 110, 85, 110)          // 2 short taps
         private val PATTERN_RIGHT = longArrayOf(0, 320)                  // 1 sustained pulse
         private val PATTERN_STRAIGHT = longArrayOf(0, 85)                // 1 brief tick
+        private val PATTERN_UTURN = longArrayOf(0, 120, 80, 120, 80, 120) // 3 quick U-turn pulses
         private val PATTERN_ARRIVED = longArrayOf(0, 140, 80, 140, 80, 320) // 3-beat cadence
     }
 
@@ -37,6 +38,7 @@ class DirectionalHapticEngine(private val context: Context) {
             "LEFT" -> PATTERN_LEFT
             "RIGHT" -> PATTERN_RIGHT
             "STRAIGHT" -> PATTERN_STRAIGHT
+            "U_TURN", "UTURN" -> PATTERN_UTURN
             "ARRIVED" -> PATTERN_ARRIVED
             else -> return false
         }

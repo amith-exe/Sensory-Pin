@@ -1,5 +1,6 @@
 package com.sensorypin.sensory_pin_app
 
+import android.content.Intent
 import android.os.Handler
 import android.os.Looper
 import io.flutter.embedding.android.FlutterActivity
@@ -20,11 +21,18 @@ class MainActivity : FlutterActivity() {
     private val mainHandler = Handler(Looper.getMainLooper())
     private lateinit var yoloEngine: YoloOnnxEngine
     private lateinit var directionalHapticEngine: DirectionalHapticEngine
+    private lateinit var callManagerPlugin: CallManagerPlugin
+    private lateinit var assistiveBridgePlugin: AssistiveBridgePlugin
+    private lateinit var googleAuthPlugin: GoogleAuthPlugin
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        val messenger = flutterEngine.dartExecutor.binaryMessenger
         yoloEngine = YoloOnnxEngine(applicationContext)
         directionalHapticEngine = DirectionalHapticEngine(applicationContext)
+        callManagerPlugin = CallManagerPlugin(this).also { it.attach(messenger) }
+        assistiveBridgePlugin = AssistiveBridgePlugin(applicationContext).also { it.attach(messenger) }
+        googleAuthPlugin = GoogleAuthPlugin(this).also { it.attach(messenger) }
 
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL)
             .setMethodCallHandler { call, result ->
@@ -168,7 +176,36 @@ class MainActivity : FlutterActivity() {
             }
     }
 
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (::googleAuthPlugin.isInitialized &&
+            googleAuthPlugin.onActivityResult(requestCode, resultCode, data)
+        ) {
+            return
+        }
+        super.onActivityResult(requestCode, resultCode, data)
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (::callManagerPlugin.isInitialized) {
+            callManagerPlugin.onRequestPermissionsResult(requestCode, grantResults)
+        }
+    }
+
     override fun onDestroy() {
+        if (::callManagerPlugin.isInitialized) {
+            callManagerPlugin.dispose()
+        }
+        if (::assistiveBridgePlugin.isInitialized) {
+            assistiveBridgePlugin.dispose()
+        }
+        if (::googleAuthPlugin.isInitialized) {
+            googleAuthPlugin.dispose()
+        }
         inferenceExecutor.execute {
             if (::yoloEngine.isInitialized) {
                 yoloEngine.close()

@@ -1,5 +1,4 @@
 import '../models/app_config.dart';
-import '../models/nav_cue.dart';
 
 /// Deterministic parser that converts Maps notification text into
 /// directional haptic cues (LEFT, RIGHT, STRAIGHT, ARRIVED).

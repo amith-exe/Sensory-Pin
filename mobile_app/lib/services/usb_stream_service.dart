@@ -230,6 +230,24 @@ class UsbStreamService {
     return '${packet.trim()} [${isUsbOpen ? "SIM" : "NO-USB"}]';
   }
 
+  /// Send a general newline-terminated command to connected ESP32-S3 hardware
+  /// (e.g. `MODE:NAV`, `CALL:RING`, `AI:THINK`). Safely no-ops if disconnected.
+  Future<bool> sendCommand(String command) async {
+    final trimmed = command.trim();
+    if (trimmed.isEmpty) return false;
+    final isUsbOpen = _port != null &&
+        (_status == ConnectionStatus.connected ||
+            _status == ConnectionStatus.streaming);
+    if (!isUsbOpen) return false;
+    try {
+      await _port!.write(Uint8List.fromList(utf8.encode('$trimmed\n')));
+      return true;
+    } catch (e) {
+      debugPrint('[USB] Failed to send command ($trimmed): $e');
+      return false;
+    }
+  }
+
   /// Disconnect USB port and cancel streams
   Future<void> disconnect() async {
     try {

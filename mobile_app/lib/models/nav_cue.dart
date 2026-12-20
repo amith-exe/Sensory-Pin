@@ -12,22 +12,27 @@ class NavCue {
   final DateTime timestamp;
   final bool isSimulated;
 
-  const NavCue({
+  NavCue({
     required this.direction,
-    required this.rawTitle,
-    required this.rawText,
+    String? rawTitle,
+    String? rawText,
+    String? instruction,
     this.distanceText = '',
     this.distanceMeters,
     this.sourcePackage = '',
-    required this.timestamp,
+    DateTime? timestamp,
     this.isSimulated = false,
-  });
+  })  : rawTitle = rawTitle ?? '',
+        rawText = rawText ?? instruction ?? '',
+        timestamp = timestamp ?? DateTime.now();
 
   String get displayInstruction {
     if (rawText.isNotEmpty) return rawText;
     if (rawTitle.isNotEmpty) return rawTitle;
     return direction.label;
   }
+
+  String get instruction => displayInstruction;
 
   String get normalizedManeuverKey {
     final normalized = displayInstruction

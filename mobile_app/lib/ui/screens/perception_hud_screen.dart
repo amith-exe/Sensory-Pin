@@ -1,4 +1,4 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:camera/camera.dart';
 import '../../controllers/perception_controller.dart';
@@ -6,6 +6,7 @@ import '../../models/app_config.dart';
 import '../widgets/bounding_box_painter.dart';
 import '../widgets/distance_indicator.dart';
 import '../widgets/simulator_control_panel.dart';
+import '../widgets/virtual_switch_bar.dart';
 
 /// Live perception HUD screen streaming video from the ESP32-S3 (or phone camera),
 /// displaying real-time ONNX YOLO bounding box predictions, LiDAR proximity warnings,
@@ -62,8 +63,10 @@ class _PerceptionHudScreenState extends State<PerceptionHudScreen> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  if (showDevPanel)
+                  if (showDevPanel) ...[
+                    VirtualSwitchBar(controller: controller),
                     SimulatorControlPanel(controller: controller),
+                  ],
                   _buildBottomControlBar(context, controller),
                 ],
               ),
@@ -90,6 +93,10 @@ class _PerceptionHudScreenState extends State<PerceptionHudScreen> {
       case NavDirection.straight:
         icon = Icons.straight_rounded;
         accent = const Color(0xFF00FF66);
+        break;
+      case NavDirection.uTurn:
+        icon = Icons.u_turn_left_rounded;
+        accent = const Color(0xFF00E5FF);
         break;
       case NavDirection.arrived:
         icon = Icons.flag_rounded;

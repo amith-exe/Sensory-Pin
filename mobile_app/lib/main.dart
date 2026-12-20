@@ -1,9 +1,12 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'controllers/perception_controller.dart';
+import 'models/app_config.dart';
 import 'ui/theme/app_theme.dart';
-import 'ui/screens/home_screen.dart';
+import 'ui/screens/caretaker_dashboard_screen.dart';
+import 'ui/screens/role_selection_login_screen.dart';
+import 'ui/screens/user_accessibility_home_screen.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -36,8 +39,27 @@ class SensoryPinApp extends StatelessWidget {
         title: 'Sensory-Pin Mobile',
         debugShowCheckedModeBanner: false,
         theme: AppTheme.darkTheme,
-        home: const HomeScreen(),
+        home: const _SensoryPinBootRouter(),
       ),
     );
+  }
+}
+
+/// Boots into [RoleSelectionLoginScreen] until an assigned profile is saved,
+/// then resumes the active role's screen automatically.
+class _SensoryPinBootRouter extends StatelessWidget {
+  const _SensoryPinBootRouter();
+
+  @override
+  Widget build(BuildContext context) {
+    final controller = context.watch<PerceptionController>();
+    if (!controller.isProfileLoaded || !controller.hasAssignedUserProfile) {
+      return const RoleSelectionLoginScreen();
+    }
+
+    if (controller.activeRole == UserRole.wearer) {
+      return const UserAccessibilityHomeScreen();
+    }
+    return const CaretakerDashboardScreen();
   }
 }
