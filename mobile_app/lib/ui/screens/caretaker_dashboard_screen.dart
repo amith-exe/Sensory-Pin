@@ -1,6 +1,8 @@
 import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+
 import '../../controllers/perception_controller.dart';
 import '../../models/app_config.dart';
 import '../theme/app_theme.dart';
@@ -14,6 +16,18 @@ import 'role_selection_login_screen.dart';
 class CaretakerDashboardScreen extends StatelessWidget {
   const CaretakerDashboardScreen({super.key});
 
+  Future<void> _signOut(
+    BuildContext context,
+    PerceptionController controller,
+  ) async {
+    await controller.signOut();
+    if (!context.mounted) return;
+    Navigator.of(context).pushAndRemoveUntil(
+      MaterialPageRoute(builder: (_) => const RoleSelectionLoginScreen()),
+      (route) => false,
+    );
+  }
+
   Future<void> _handOffToUserMode(
     BuildContext context,
     PerceptionController controller,
@@ -21,9 +35,7 @@ class CaretakerDashboardScreen extends StatelessWidget {
     await controller.switchRole(UserRole.wearer);
     if (!context.mounted) return;
     Navigator.of(context).pushReplacement(
-      MaterialPageRoute(
-        builder: (_) => const AssistiveSessionScreen(),
-      ),
+      MaterialPageRoute(builder: (_) => const AssistiveSessionScreen()),
     );
   }
 
@@ -68,7 +80,7 @@ class CaretakerDashboardScreen extends StatelessWidget {
 
     final bool isUsbConnected =
         controller.connectionStatus == ConnectionStatus.connected ||
-            controller.connectionStatus == ConnectionStatus.streaming;
+        controller.connectionStatus == ConnectionStatus.streaming;
 
     return Scaffold(
       backgroundColor: AppTheme.background,
@@ -129,24 +141,11 @@ class CaretakerDashboardScreen extends StatelessWidget {
                       const SizedBox(width: 6),
                       Semantics(
                         button: true,
-                        label: 'Switch Role or Sign Out',
-                        child: IconButton(
-                          constraints: const BoxConstraints(
-                            minWidth: AppTheme.minTouchTargetSize,
-                            minHeight: AppTheme.minTouchTargetSize,
-                          ),
-                          icon: const Icon(
-                            Icons.swap_horiz_rounded,
-                            color: Colors.white,
-                          ),
-                          onPressed: () {
-                            Navigator.of(context).pushReplacement(
-                              MaterialPageRoute(
-                                builder: (_) =>
-                                    const RoleSelectionLoginScreen(),
-                              ),
-                            );
-                          },
+                        label: 'Sign out of Caretaker Mode',
+                        child: TextButton.icon(
+                          onPressed: () => _signOut(context, controller),
+                          icon: const Icon(Icons.logout_rounded),
+                          label: const Text('Sign Out'),
                         ),
                       ),
                     ],
@@ -253,7 +252,10 @@ class CaretakerDashboardScreen extends StatelessWidget {
                               borderColor: AppTheme.accentNeon,
                               foregroundColor: AppTheme.accentNeon,
                             ),
-                            icon: const Icon(Icons.cloud_done_rounded, size: 18),
+                            icon: const Icon(
+                              Icons.cloud_done_rounded,
+                              size: 18,
+                            ),
                             label: Text(
                               profile.authProvider == AuthProviderType.google
                                   ? 'Google Auth • Sync JSON'
@@ -279,8 +281,9 @@ class CaretakerDashboardScreen extends StatelessWidget {
                 icon: Icons.usb_rounded,
                 title: 'ESP32-S3 USB-OTG Link',
                 badge: isUsbConnected ? 'CONNECTED' : 'STANDBY',
-                color:
-                    isUsbConnected ? AppTheme.alertSafe : AppTheme.alertCaution,
+                color: isUsbConnected
+                    ? AppTheme.alertSafe
+                    : AppTheme.alertCaution,
               ),
               const SizedBox(height: 8),
               _ReadinessRow(
@@ -299,7 +302,9 @@ class CaretakerDashboardScreen extends StatelessWidget {
                 icon: Icons.call_rounded,
                 title: 'Phone Call Guard (#3)',
                 badge: controller.hasPhonePermission
-                    ? (profile.caregiverPhone.isNotEmpty ? 'READY' : 'ADD PHONE')
+                    ? (profile.caregiverPhone.isNotEmpty
+                          ? 'READY'
+                          : 'ADD PHONE')
                     : 'GRANT ->',
                 color: controller.hasPhonePermission
                     ? AppTheme.callAccent
@@ -471,10 +476,7 @@ class _VibTestButton extends StatelessWidget {
   final String label;
   final VoidCallback onTap;
 
-  const _VibTestButton({
-    required this.label,
-    required this.onTap,
-  });
+  const _VibTestButton({required this.label, required this.onTap});
 
   @override
   Widget build(BuildContext context) {

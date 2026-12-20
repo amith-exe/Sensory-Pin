@@ -1,7 +1,9 @@
 import 'dart:async';
+
 import 'package:camera/camera.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+
 import '../models/app_config.dart';
 import '../models/detection_result.dart';
 import '../models/stream_frame.dart';
@@ -54,10 +56,10 @@ class PerceptionController extends ChangeNotifier {
       _latestDistanceMm > 0 ? _latestDistanceMm / 10.0 : 0.0;
 
   AlertLevel get alertLevel => AlertLevel.fromDistanceMm(
-        _latestDistanceMm,
-        dangerThresholdCm: _profile.dangerThresholdCm,
-        cautionThresholdCm: _profile.cautionThresholdCm,
-      );
+    _latestDistanceMm,
+    dangerThresholdCm: _profile.dangerThresholdCm,
+    cautionThresholdCm: _profile.cautionThresholdCm,
+  );
 
   List<DetectionResult> _detections = [];
   List<DetectionResult> get detections => List.unmodifiable(_detections);
@@ -151,7 +153,7 @@ class PerceptionController extends ChangeNotifier {
   bool get isAudioSpeaking => _isAudioSpeaking;
 
   Future<String> Function(Uint8List? imageBytes, int distanceMm)?
-      onGeminiDescribeHook;
+  onGeminiDescribeHook;
   Future<void> Function(String text, double speechRate)? onSpeakHook;
   Future<void> Function()? onStopSpeechHook;
   Future<void> Function()? onSosAlertHook;
@@ -205,13 +207,13 @@ class PerceptionController extends ChangeNotifier {
     this.onToggleCallMuteHook,
     this.onNavVibrationHook,
     this.onSosAlertHook,
-  })  : _profileRepository = profileRepository ??
-            MockProfileRepository(storage: profileStorage),
-        _navService = navService ?? NavNotificationService(),
-        _callService = callService ?? CallService(),
-        _geminiService = geminiService ?? GeminiVisionService(),
-        _ttsService = ttsService ?? TtsService(),
-        _googleAuthService = googleAuthService ?? GoogleAuthService() {
+  }) : _profileRepository =
+           profileRepository ?? MockProfileRepository(storage: profileStorage),
+       _navService = navService ?? NavNotificationService(),
+       _callService = callService ?? CallService(),
+       _geminiService = geminiService ?? GeminiVisionService(),
+       _ttsService = ttsService ?? TtsService(),
+       _googleAuthService = googleAuthService ?? GoogleAuthService() {
     _initFuture = _initServices();
   }
 
@@ -342,15 +344,14 @@ class PerceptionController extends ChangeNotifier {
   }) async {
     _hasLocalProfileOverride = true;
     final UserProfileConfig base = config ?? _profile;
-    final double nextDanger =
-        (dangerThresholdCm ?? base.dangerThresholdCm).clamp(15.0, 250.0);
-    final double nextCaution =
-        (cautionThresholdCm ?? base.cautionThresholdCm).clamp(
-      nextDanger + 10.0,
-      350.0,
+    final double nextDanger = (dangerThresholdCm ?? base.dangerThresholdCm)
+        .clamp(15.0, 250.0);
+    final double nextCaution = (cautionThresholdCm ?? base.cautionThresholdCm)
+        .clamp(nextDanger + 10.0, 350.0);
+    final double nextRate = (ttsSpeechRate ?? base.ttsSpeechRate).clamp(
+      0.1,
+      2.0,
     );
-    final double nextRate =
-        (ttsSpeechRate ?? base.ttsSpeechRate).clamp(0.1, 2.0);
 
     final updated = base.copyWith(
       activeRole: activeRole,
@@ -396,14 +397,16 @@ class PerceptionController extends ChangeNotifier {
     final isValidEmail = normalized.contains('@') && normalized.contains('.');
     if (!isValidEmail) return false;
 
-    final existing =
-        await _profileRepository.getProfileByCaretakerEmail(normalized);
+    final existing = await _profileRepository.getProfileByCaretakerEmail(
+      normalized,
+    );
     if (existing != null) {
       _hasLocalProfileOverride = true;
       _profile = existing.copyWith(
         activeRole: UserRole.caretaker,
         caretakerEmail: normalized,
         authProvider: authProvider,
+        authSessionState: 'active',
         updatedAtIso: DateTime.now().toUtc().toIso8601String(),
       );
       _hapticService.enabled = _profile.hapticsEnabled;
@@ -432,6 +435,7 @@ class PerceptionController extends ChangeNotifier {
     _profile = linked.copyWith(
       activeRole: UserRole.wearer,
       userEmail: normalized,
+      authSessionState: 'active',
       updatedAtIso: DateTime.now().toUtc().toIso8601String(),
     );
     _hapticService.enabled = _profile.hapticsEnabled;
@@ -460,8 +464,9 @@ class PerceptionController extends ChangeNotifier {
   }) async {
     final normalized = email.trim().toLowerCase();
     if (!normalized.contains('@') || !normalized.contains('.')) return false;
-    final existing =
-        await _profileRepository.getProfileByCaretakerEmail(normalized);
+    final existing = await _profileRepository.getProfileByCaretakerEmail(
+      normalized,
+    );
     if (existing == null) return false;
 
     _hasLocalProfileOverride = true;
@@ -469,6 +474,7 @@ class PerceptionController extends ChangeNotifier {
       activeRole: UserRole.wearer,
       authProvider: authProvider,
       caretakerEmail: normalized,
+      authSessionState: 'active',
       updatedAtIso: DateTime.now().toUtc().toIso8601String(),
     );
     _hapticService.enabled = _profile.hapticsEnabled;
@@ -489,6 +495,16 @@ class PerceptionController extends ChangeNotifier {
   Future<bool> switchRole(UserRole role) async {
     _isSettingsLocked = role == UserRole.wearer;
     return await updateProfile(activeRole: role);
+  }
+
+  /// End the active local session without deleting saved pairing records.
+  Future<void> signOut() async {
+    _hasLocalProfileOverride = true;
+    _isSettingsLocked = false;
+    _profile = const UserProfileConfig(authSessionState: 'signedOut');
+    _hapticService.enabled = _profile.hapticsEnabled;
+    await _profileRepository.saveActiveProfile(_profile);
+    notifyListeners();
   }
 
   bool verifyCaretakerPin(String pin) {
@@ -522,14 +538,20 @@ class PerceptionController extends ChangeNotifier {
     bool hapticsEnabled = true,
     bool ttsEnabled = true,
     double ttsSpeechRate = 0.50,
+    DisabilityType disabilityType = DisabilityType.blindLowVision,
+    AlertPreset alertPreset = AlertPreset.balanced,
+    double vibrationStrength = 1.0,
+    bool visualAlertsEnabled = true,
     String? caretakerEmail,
     AuthProviderType? authProvider,
   }) async {
     _hasLocalProfileOverride = true;
     _isSettingsLocked = false;
     final double nextDanger = dangerThresholdCm.clamp(15.0, 250.0);
-    final double nextCaution =
-        cautionThresholdCm.clamp(nextDanger + 10.0, 350.0);
+    final double nextCaution = cautionThresholdCm.clamp(
+      nextDanger + 10.0,
+      350.0,
+    );
     final double nextRate = ttsSpeechRate.clamp(0.1, 2.0);
 
     final updated = _profile.copyWith(
@@ -545,6 +567,7 @@ class PerceptionController extends ChangeNotifier {
       isProfileAssigned: true,
       hasCompletedSetup: true,
       activeRole: UserRole.caretaker,
+      authSessionState: 'active',
       activeProfile: assistiveProfile,
       dangerThresholdCm: nextDanger,
       cautionThresholdCm: nextCaution,
@@ -555,9 +578,14 @@ class PerceptionController extends ChangeNotifier {
       ttsSpeechRate: nextRate,
       voiceGuidanceEnabled: ttsEnabled,
       speechSpeed: nextRate,
+      disabilityType: disabilityType,
+      alertPreset: alertPreset,
+      vibrationStrength: vibrationStrength,
+      visualAlertsEnabled: visualAlertsEnabled,
       emergencyPhone: caregiverPhone.trim(),
       lockPin: caretakerPin.trim(),
-      pairId: '${(caretakerEmail ?? _profile.caretakerEmail).trim().toLowerCase()}|${(userEmail.trim().isNotEmpty ? userEmail : _profile.userEmail).trim().toLowerCase()}',
+      pairId:
+          '${(caretakerEmail ?? _profile.caretakerEmail).trim().toLowerCase()}|${(userEmail.trim().isNotEmpty ? userEmail : _profile.userEmail).trim().toLowerCase()}',
       updatedAtIso: DateTime.now().toUtc().toIso8601String(),
     );
 
@@ -580,8 +608,9 @@ class PerceptionController extends ChangeNotifier {
     if (_hapticService.enabled) {
       HapticFeedback.selectionClick();
     }
-    final modeCmd =
-        mode == AssistiveProfile.deafBlind ? 'MODE:DEAFBLIND' : 'MODE:NAV';
+    final modeCmd = mode == AssistiveProfile.deafBlind
+        ? 'MODE:DEAFBLIND'
+        : 'MODE:NAV';
     unawaited(_usbService.sendCommand(modeCmd));
     _lastVibrationPattern = mode == AssistiveProfile.deafBlind
         ? 'MODE:DEAFBLIND (Silent Haptics)'
@@ -674,7 +703,8 @@ class PerceptionController extends ChangeNotifier {
       isSimulated: true,
     );
     _latestNavCue = cue;
-    _lastVibrationPattern = 'NAV:${direction.code} (${direction.tactilePatternDesc})';
+    _lastVibrationPattern =
+        'NAV:${direction.code} (${direction.tactilePatternDesc})';
     notifyListeners();
     final packetFuture = _usbService.sendNavCueCommand(
       direction,
@@ -785,8 +815,9 @@ class PerceptionController extends ChangeNotifier {
         direction: direction,
         rawTitle: instruction,
         rawText: instruction,
-        distanceMeters:
-            direction == NavDirection.arrived ? null : distanceMeters,
+        distanceMeters: direction == NavDirection.arrived
+            ? null
+            : distanceMeters,
         isSimulated: true,
       ),
     );
@@ -819,10 +850,7 @@ class PerceptionController extends ChangeNotifier {
   Future<void> describeCurrentScene() async {
     if (_geminiState.isLoading) return;
 
-    _geminiState = _geminiState.copyWith(
-      isLoading: true,
-      clearError: true,
-    );
+    _geminiState = _geminiState.copyWith(isLoading: true, clearError: true);
     _lastVibrationPattern = 'GEMINI:THINKING (60ms tick)';
     _hapticService.triggerGeminiTick(ready: false);
     notifyListeners();
@@ -1122,8 +1150,7 @@ class PerceptionController extends ChangeNotifier {
 
     final bool connected = await _usbService.connect();
     if (!connected) {
-      _errorMessage =
-          'No ESP32-S3 USB device detected. Plug in USB-C OTG or switch to Phone Camera.';
+      _errorMessage = 'No ESP32-S3 USB device detected. Plug in USB-C OTG or switch to Phone Camera.';
       _connectionStatus = ConnectionStatus.error;
       notifyListeners();
       return false;
@@ -1181,25 +1208,27 @@ class PerceptionController extends ChangeNotifier {
     _isInferencing = true;
     final int rotationDegrees = _cameraService.getInferenceRotationDegrees();
     final bool mirrorHorizontal = _cameraService.isFrontCamera;
-    final int? distanceMm =
-        _inputSource == InputSource.simulator ? _latestDistanceMm : null;
+    final int? distanceMm = _inputSource == InputSource.simulator
+        ? _latestDistanceMm
+        : null;
 
     _yoloService
         .detectFromCameraImage(
-      image,
-      rotationDegrees: rotationDegrees,
-      mirrorHorizontal: mirrorHorizontal,
-      currentDistanceMm: distanceMm,
-    )
+          image,
+          rotationDegrees: rotationDegrees,
+          mirrorHorizontal: mirrorHorizontal,
+          currentDistanceMm: distanceMm,
+        )
         .then((results) {
-      if (!_disposed && _connectionStatus == ConnectionStatus.streaming) {
-        _detections = results;
-        _updateFps();
-        notifyListeners();
-      }
-    }).whenComplete(() {
-      _isInferencing = false;
-    });
+          if (!_disposed && _connectionStatus == ConnectionStatus.streaming) {
+            _detections = results;
+            _updateFps();
+            notifyListeners();
+          }
+        })
+        .whenComplete(() {
+          _isInferencing = false;
+        });
   }
 
   Future<bool> _startSimulatorPerception() async {
@@ -1216,8 +1245,7 @@ class PerceptionController extends ChangeNotifier {
       await _cameraService.startImageStream(_onCameraFrame);
     }
 
-    _simulatorTimer =
-        Timer.periodic(const Duration(milliseconds: 66), (timer) {
+    _simulatorTimer = Timer.periodic(const Duration(milliseconds: 66), (timer) {
       if (_connectionStatus != ConnectionStatus.streaming) return;
 
       if (_autoWalk) {
@@ -1234,8 +1262,9 @@ class PerceptionController extends ChangeNotifier {
 
       if (!_cameraService.isInitialized) {
         _updateFps();
-        _detections =
-            _yoloService.generateSimulatorFallbackDetections(_latestDistanceMm);
+        _detections = _yoloService.generateSimulatorFallbackDetections(
+          _latestDistanceMm,
+        );
       }
 
       _triggerObstacleHaptic();

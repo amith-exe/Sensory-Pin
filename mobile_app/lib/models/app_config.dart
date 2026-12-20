@@ -46,19 +46,10 @@ enum InputSource {
   final String title;
   final String description;
 
-  const InputSource({
-    required this.title,
-    required this.description,
-  });
+  const InputSource({required this.title, required this.description});
 }
 
-enum ConnectionStatus {
-  disconnected,
-  connecting,
-  connected,
-  streaming,
-  error,
-}
+enum ConnectionStatus { disconnected, connecting, connected, streaming, error }
 
 enum AlertLevel {
   safe,
@@ -92,10 +83,7 @@ enum UserRole {
   final String label;
   final String subtitle;
 
-  const UserRole({
-    required this.label,
-    required this.subtitle,
-  });
+  const UserRole({required this.label, required this.subtitle});
 
   static UserRole fromName(String? value) {
     for (final role in values) {
@@ -118,25 +106,33 @@ enum AuthProviderType {
 }
 
 enum DisabilityType { blindLowVision, deafBlind, hardOfHearingDeaf }
+
 enum AlertPreset { close, balanced, wide }
 
+extension DisabilityTypeStorage on DisabilityType {
+  String get storageValue => switch (this) {
+    DisabilityType.blindLowVision => 'blind_low_vision',
+    DisabilityType.deafBlind => 'deaf_blind',
+    DisabilityType.hardOfHearingDeaf => 'hard_of_hearing_deaf',
+  };
+
+  static DisabilityType parse(Object? value) => switch (value) {
+    'blind_low_vision' || 'blindLowVision' => DisabilityType.blindLowVision,
+    'deaf_blind' || 'deafBlind' => DisabilityType.deafBlind,
+    'hard_of_hearing_deaf' ||
+    'hardOfHearingDeaf' => DisabilityType.hardOfHearingDeaf,
+    _ => DisabilityType.blindLowVision,
+  };
+}
+
 enum AssistiveProfile {
-  navigation(
-    title: 'Navigation Mode',
-    subtitle: 'Vibration + Optional TTS',
-  ),
-  deafBlind(
-    title: 'Deaf-Blind Mode',
-    subtitle: '100% Silent Haptics',
-  );
+  navigation(title: 'Navigation Mode', subtitle: 'Vibration + Optional TTS'),
+  deafBlind(title: 'Deaf-Blind Mode', subtitle: '100% Silent Haptics');
 
   final String title;
   final String subtitle;
 
-  const AssistiveProfile({
-    required this.title,
-    required this.subtitle,
-  });
+  const AssistiveProfile({required this.title, required this.subtitle});
 
   static AssistiveProfile fromName(String? value) {
     for (final profile in values) {
@@ -198,22 +194,11 @@ enum NavDirection {
   });
 }
 
-enum CallStatus {
-  idle,
-  ringing,
-  active,
-}
+enum CallStatus { idle, ringing, active }
 
-enum HardwareSwitchButton {
-  action,
-  mode,
-  navSos,
-}
+enum HardwareSwitchButton { action, mode, navSos }
 
-enum HardwareSwitchAction {
-  tap,
-  longPress,
-}
+enum HardwareSwitchAction { tap, longPress }
 
 class HardwareSwitchEvent {
   final HardwareSwitchButton button;
@@ -232,8 +217,9 @@ class HardwareSwitchEvent {
       HardwareSwitchButton.mode => 'BTN_MODE',
       HardwareSwitchButton.navSos => 'BTN_NAV_SOS',
     };
-    final String actionLabel =
-        action == HardwareSwitchAction.longPress ? 'Long Press' : 'Tap';
+    final String actionLabel = action == HardwareSwitchAction.longPress
+        ? 'Long Press'
+        : 'Tap';
     return '$buttonLabel ($actionLabel)';
   }
 }
@@ -273,6 +259,7 @@ class UserProfileConfig {
   final DisabilityType disabilityType;
   final AlertPreset alertPreset;
   final double vibrationStrength;
+  final bool visualAlertsEnabled;
   final String emergencyPhone;
   final String lockPin;
   final String pairId;
@@ -301,6 +288,7 @@ class UserProfileConfig {
     this.disabilityType = DisabilityType.blindLowVision,
     this.alertPreset = AlertPreset.balanced,
     this.vibrationStrength = 1.0,
+    this.visualAlertsEnabled = true,
     this.emergencyPhone = '',
     this.lockPin = '',
     this.pairId = '',
@@ -341,6 +329,7 @@ class UserProfileConfig {
     DisabilityType? disabilityType,
     AlertPreset? alertPreset,
     double? vibrationStrength,
+    bool? visualAlertsEnabled,
     String? emergencyPhone,
     String? lockPin,
     String? pairId,
@@ -369,6 +358,7 @@ class UserProfileConfig {
       disabilityType: disabilityType ?? this.disabilityType,
       alertPreset: alertPreset ?? this.alertPreset,
       vibrationStrength: vibrationStrength ?? this.vibrationStrength,
+      visualAlertsEnabled: visualAlertsEnabled ?? this.visualAlertsEnabled,
       emergencyPhone: emergencyPhone ?? this.emergencyPhone,
       lockPin: lockPin ?? this.lockPin,
       pairId: pairId ?? this.pairId,
@@ -398,9 +388,10 @@ class UserProfileConfig {
       'activeRole': activeRole.name,
       'voiceGuidanceEnabled': voiceGuidanceEnabled,
       'speechSpeed': speechSpeed,
-      'disabilityType': disabilityType.name,
+      'disabilityType': disabilityType.storageValue,
       'alertPreset': alertPreset.name,
       'vibrationStrength': vibrationStrength,
+      'visualAlertsEnabled': visualAlertsEnabled,
       'emergencyPhone': emergencyPhone,
       'lockPin': lockPin,
       'pairId': pairId,
@@ -467,8 +458,9 @@ class UserProfileConfig {
   factory UserProfileConfig.fromJson(Map<String, dynamic> json) {
     final double rawDanger =
         (json['dangerThresholdCm'] as num?)?.toDouble() ?? 50.0;
-    final double danger =
-        rawDanger.isFinite && rawDanger > 0 ? rawDanger : 50.0;
+    final double danger = rawDanger.isFinite && rawDanger > 0
+        ? rawDanger
+        : 50.0;
 
     final double rawCaution =
         (json['cautionThresholdCm'] as num?)?.toDouble() ?? 100.0;
@@ -476,54 +468,72 @@ class UserProfileConfig {
         ? rawCaution
         : (danger >= 100.0 ? danger + 50.0 : 100.0);
 
-    final double rawRate =
-        (json['ttsSpeechRate'] as num?)?.toDouble() ?? 0.50;
-    final double speechRate =
-        rawRate.isFinite ? rawRate.clamp(0.1, 2.0) : 0.50;
+    final double rawRate = (json['ttsSpeechRate'] as num?)?.toDouble() ?? 0.50;
+    final double speechRate = rawRate.isFinite ? rawRate.clamp(0.1, 2.0) : 0.50;
 
     return UserProfileConfig(
       activeRole: UserRole.fromName(json['activeRole'] as String?),
-      voiceGuidanceEnabled: json['voiceGuidanceEnabled'] as bool? ?? json['ttsEnabled'] as bool? ?? true,
-      speechSpeed: (json['speechSpeed'] as num?)?.toDouble() ?? (json['ttsSpeechRate'] as num?)?.toDouble() ?? 0.50,
-      disabilityType: DisabilityType.values.firstWhere((v) => v.name == json['disabilityType'], orElse: () => DisabilityType.blindLowVision),
-      alertPreset: AlertPreset.values.firstWhere((v) => v.name == json['alertPreset'], orElse: () => AlertPreset.balanced),
+      voiceGuidanceEnabled:
+          json['voiceGuidanceEnabled'] as bool? ??
+          json['ttsEnabled'] as bool? ??
+          true,
+      speechSpeed:
+          (json['speechSpeed'] as num?)?.toDouble() ??
+          (json['ttsSpeechRate'] as num?)?.toDouble() ??
+          0.50,
+      disabilityType: DisabilityTypeStorage.parse(json['disabilityType']),
+      alertPreset: AlertPreset.values.firstWhere(
+        (v) => v.name == json['alertPreset'],
+        orElse: () => AlertPreset.balanced,
+      ),
       vibrationStrength: (json['vibrationStrength'] as num?)?.toDouble() ?? 1.0,
-      emergencyPhone: json['emergencyPhone'] as String? ?? json['caregiverPhone'] as String? ?? '',
-      lockPin: json['lockPin'] as String? ?? json['caretakerPin'] as String? ?? '',
+      visualAlertsEnabled: json['visualAlertsEnabled'] as bool? ?? true,
+      emergencyPhone:
+          json['emergencyPhone'] as String? ??
+          json['caregiverPhone'] as String? ??
+          '',
+      lockPin:
+          json['lockPin'] as String? ?? json['caretakerPin'] as String? ?? '',
       pairId: json['pairId'] as String? ?? '',
       authSessionState: json['authSessionState'] as String?,
       authProvider: AuthProviderType.fromName(json['authProvider'] as String?),
-      wearerName:
-          json['wearerName'] is String ? json['wearerName'] as String : '',
+      wearerName: json['wearerName'] is String
+          ? json['wearerName'] as String
+          : '',
       userEmail: json['userEmail'] is String ? json['userEmail'] as String : '',
       caretakerEmail: json['caretakerEmail'] is String
           ? json['caretakerEmail'] as String
           : '',
-      caretakerPin:
-          json['caretakerPin'] is String ? json['caretakerPin'] as String : '',
+      caretakerPin: json['caretakerPin'] is String
+          ? json['caretakerPin'] as String
+          : '',
       isProfileAssigned: json['isProfileAssigned'] is bool
           ? json['isProfileAssigned'] as bool
           : false,
-      activeProfile:
-          AssistiveProfile.fromName(json['activeProfile'] as String?),
+      activeProfile: AssistiveProfile.fromName(
+        json['activeProfile'] as String?,
+      ),
       dangerThresholdCm: danger,
       cautionThresholdCm: caution,
       hapticsEnabled: json['hapticsEnabled'] is bool
           ? json['hapticsEnabled'] as bool
           : true,
-      ttsEnabled:
-          json['ttsEnabled'] is bool ? json['ttsEnabled'] as bool : true,
+      ttsEnabled: json['ttsEnabled'] is bool
+          ? json['ttsEnabled'] as bool
+          : true,
       ttsSpeechRate: speechRate,
       caregiverPhone: json['caregiverPhone'] is String
           ? json['caregiverPhone'] as String
           : '',
-      geminiApiKey:
-          json['geminiApiKey'] is String ? json['geminiApiKey'] as String : '',
+      geminiApiKey: json['geminiApiKey'] is String
+          ? json['geminiApiKey'] as String
+          : '',
       hasCompletedSetup: json['hasCompletedSetup'] is bool
           ? json['hasCompletedSetup'] as bool
           : false,
-      updatedAtIso:
-          json['updatedAtIso'] is String ? json['updatedAtIso'] as String : null,
+      updatedAtIso: json['updatedAtIso'] is String
+          ? json['updatedAtIso'] as String
+          : null,
     );
   }
 
@@ -531,6 +541,16 @@ class UserProfileConfig {
   bool operator ==(Object other) {
     if (identical(this, other)) return true;
     return other is UserProfileConfig &&
+        other.voiceGuidanceEnabled == voiceGuidanceEnabled &&
+        other.speechSpeed == speechSpeed &&
+        other.disabilityType == disabilityType &&
+        other.alertPreset == alertPreset &&
+        other.vibrationStrength == vibrationStrength &&
+        other.visualAlertsEnabled == visualAlertsEnabled &&
+        other.emergencyPhone == emergencyPhone &&
+        other.lockPin == lockPin &&
+        other.pairId == pairId &&
+        other.authSessionState == authSessionState &&
         other.activeRole == activeRole &&
         other.authProvider == authProvider &&
         other.wearerName == wearerName &&
@@ -551,23 +571,33 @@ class UserProfileConfig {
   }
 
   @override
-  int get hashCode => Object.hash(
-        activeRole,
-        authProvider,
-        wearerName,
-        userEmail,
-        caretakerEmail,
-        caretakerPin,
-        isProfileAssigned,
-        activeProfile,
-        dangerThresholdCm,
-        cautionThresholdCm,
-        hapticsEnabled,
-        ttsEnabled,
-        ttsSpeechRate,
-        caregiverPhone,
-        geminiApiKey,
-        hasCompletedSetup,
-        updatedAtIso,
-      );
+  int get hashCode => Object.hashAll([
+    voiceGuidanceEnabled,
+    speechSpeed,
+    disabilityType,
+    alertPreset,
+    vibrationStrength,
+    visualAlertsEnabled,
+    emergencyPhone,
+    lockPin,
+    pairId,
+    authSessionState,
+    activeRole,
+    authProvider,
+    wearerName,
+    userEmail,
+    caretakerEmail,
+    caretakerPin,
+    isProfileAssigned,
+    activeProfile,
+    dangerThresholdCm,
+    cautionThresholdCm,
+    hapticsEnabled,
+    ttsEnabled,
+    ttsSpeechRate,
+    caregiverPhone,
+    geminiApiKey,
+    hasCompletedSetup,
+    updatedAtIso,
+  ]);
 }
