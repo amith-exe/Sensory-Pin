@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import '../models/nav_cue.dart';
@@ -27,6 +28,7 @@ class NavNotificationService {
   Future<void> startListening() async {
     if (_isListening) return;
     _isListening = true;
+    if (kIsWeb || !Platform.isAndroid) return;
 
     try {
       _nativeSub = _eventChannel.receiveBroadcastStream().listen(

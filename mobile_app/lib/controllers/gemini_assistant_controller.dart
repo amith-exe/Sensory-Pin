@@ -19,8 +19,8 @@ enum AssistantSessionState {
 /// Manages the Gemini Visual Assistant session, voice Q&A, scene capture,
 /// Navigation vs. Deaf-Blind output, and inactivity auto-timeout.
 class GeminiAssistantController extends ChangeNotifier {
-  final PerceptionController _perception;
-  final ProfileSettingsService _settings;
+  final PerceptionController perception;
+  final ProfileSettingsService settings;
   final GeminiVisionService _gemini;
   final VoiceAssistantService _voice;
 
@@ -46,13 +46,11 @@ class GeminiAssistantController extends ChangeNotifier {
   bool _disposed = false;
 
   GeminiAssistantController({
-    required PerceptionController perception,
-    required ProfileSettingsService settings,
+    required this.perception,
+    required this.settings,
     GeminiVisionService? gemini,
     VoiceAssistantService? voice,
-  })  : _perception = perception,
-        _settings = settings,
-        _gemini = gemini ?? GeminiVisionService(),
+  })  : _gemini = gemini ?? GeminiVisionService(),
         _voice = voice ?? VoiceAssistantService();
 
   bool get isBusy =>
@@ -110,15 +108,18 @@ class GeminiAssistantController extends ChangeNotifier {
     _errorMessage = null;
     _lastQuestion = question.trim();
 
-    if (!_settings.hasApiKey) {
+    final activeKey = settings.hasApiKey
+        ? settings.apiKey
+        : perception.profile.geminiApiKey.trim();
+    if (activeKey.isEmpty) {
       _errorMessage =
-          'Gemini API key is not set. Open Profile Settings to add and validate your key.';
+          'Gemini API key is not set. Open Profile Settings or Caretaker Setup to add your key.';
       _setState(AssistantSessionState.error);
       return;
     }
 
     _setState(AssistantSessionState.capturing);
-    final jpegBytes = await _perception.captureLatestJpeg();
+    final jpegBytes = await perception.captureLatestJpeg();
     if (_disposed) return;
 
     if (jpegBytes == null || jpegBytes.isEmpty) {
@@ -132,9 +133,9 @@ class GeminiAssistantController extends ChangeNotifier {
     _setState(AssistantSessionState.analyzing);
 
     try {
-      final int distanceMm = _perception.latestDistanceMm;
+      final int distanceMm = perception.latestDistanceMm;
       final answer = await _gemini.analyzeImage(
-        apiKey: _settings.apiKey,
+        apiKey: activeKey,
         jpegBytes: jpegBytes,
         question: _lastQuestion,
         distanceMm: distanceMm > 0 ? distanceMm : null,
@@ -143,7 +144,9 @@ class GeminiAssistantController extends ChangeNotifier {
 
       _responseText = answer;
 
-      if (_settings.isDeafBlindMode) {
+      final bool silent =
+          settings.isDeafBlindMode || perception.isDeafBlindMode;
+      if (silent) {
         // Deaf-Blind Mode: completely silent, haptic confirmation + visual text
         HapticFeedback.mediumImpact();
         _setState(AssistantSessionState.idle);
@@ -151,7 +154,11 @@ class GeminiAssistantController extends ChangeNotifier {
       } else {
         // Navigation Mode: speak aloud via Android TTS
         _setState(AssistantSessionState.speaking);
-        await _voice.speak(answer, silentMode: false);
+        await _voice.speak(
+          answer,
+          silentMode: false,
+          speechRate: perception.profile.ttsSpeechRate,
+        );
         if (_disposed) return;
         if (_state == AssistantSessionState.speaking) {
           _setState(AssistantSessionState.idle);
@@ -162,8 +169,14 @@ class GeminiAssistantController extends ChangeNotifier {
       if (_disposed) return;
       _errorMessage = e.userMessage;
       _setState(AssistantSessionState.error);
-      if (!_settings.isDeafBlindMode) {
-        await _voice.speak(e.userMessage, silentMode: false);
+      final bool silent =
+          settings.isDeafBlindMode || perception.isDeafBlindMode;
+      if (!silent) {
+        await _voice.speak(
+          e.userMessage,
+          silentMode: false,
+          speechRate: perception.profile.ttsSpeechRate,
+        );
       }
     }
   }
@@ -178,7 +191,7 @@ class GeminiAssistantController extends ChangeNotifier {
 
   void _startInactivityTimer() {
     _cancelInactivityTimer();
-    final timeout = _settings.inactivityTimeoutSeconds;
+    final timeout = settings.inactivityTimeoutSeconds;
     if (timeout <= 0) return;
 
     _remainingSeconds = timeout;
@@ -205,6 +218,11 @@ class GeminiAssistantController extends ChangeNotifier {
     await _voice.stopSpeaking();
     HapticFeedback.lightImpact();
     _setState(AssistantSessionState.timedOut);
+    final bool silent =
+        settings.isDeafBlindMode || perception.isDeafBlindMode;
+    if (!silent) {
+      await _voice.speak('Voice assistant timed out.', silentMode: false);
+    }
   }
 
   void _cancelInactivityTimer() {

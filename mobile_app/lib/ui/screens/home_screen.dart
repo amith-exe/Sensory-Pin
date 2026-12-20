@@ -1,13 +1,13 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../controllers/perception_controller.dart';
 import '../../models/app_config.dart';
 import 'perception_hud_screen.dart';
 import 'profile_settings_screen.dart';
 
-/// Home Dashboard screen allowing the user to select the YOLO model
-/// (YOLOv8n vs YOLO26n), choose the video source (ESP32-S3 USB vs Phone Camera),
-/// configure silent Maps navigation haptics, and launch the perception engine.
+/// Developer Mode Dashboard screen allowing engineers to select the YOLO model
+/// (YOLOv8n vs YOLO26n), choose the video source (ESP32-S3 USB vs Phone Camera vs Simulator),
+/// configure silent Maps navigation haptics, and launch the perception HUD.
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
 
@@ -41,6 +41,25 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
     return Scaffold(
       appBar: AppBar(
+        automaticallyImplyLeading: false,
+        leading: Navigator.of(context).canPop()
+            ? Semantics(
+                button: true,
+                label: 'Back to User Mode',
+                child: IconButton(
+                  constraints: const BoxConstraints(
+                    minWidth: 48,
+                    minHeight: 48,
+                  ),
+                  tooltip: 'Back to User Mode',
+                  icon: const Icon(
+                    Icons.arrow_back_ios_new_rounded,
+                    color: Colors.white,
+                  ),
+                  onPressed: () => Navigator.of(context).pop(),
+                ),
+              )
+            : null,
         title: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -52,12 +71,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 border: Border.all(color: const Color(0xFF00E5FF), width: 1),
               ),
               child: const Text(
-                'SENSORY-PIN',
+                'DEVELOPER MODE',
                 style: TextStyle(
                   color: Color(0xFF00E5FF),
-                  fontSize: 14,
+                  fontSize: 13,
                   fontWeight: FontWeight.w900,
-                  letterSpacing: 2.0,
+                  letterSpacing: 1.5,
                 ),
               ),
             ),
@@ -81,7 +100,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         ),
         actions: [
           IconButton(
-            tooltip: 'Profile & Assistant Settings',
+            tooltip: 'Gemini & Assistant Settings',
             icon: const Icon(Icons.settings_rounded, color: Color(0xFF00E5FF)),
             onPressed: () {
               Navigator.of(context).push(
@@ -98,6 +117,31 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            if (Navigator.of(context).canPop()) ...[
+              Semantics(
+                button: true,
+                label: 'Return to User Mode',
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: OutlinedButton.icon(
+                    onPressed: () => Navigator.of(context).pop(),
+                    icon: const Icon(Icons.accessibility_new_rounded, size: 18),
+                    label: const Text('Back to User Mode'),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: const Color(0xFF00E5FF),
+                      minimumSize: const Size(48, 48),
+                      side: BorderSide(
+                        color: const Color(0xFF00E5FF).withValues(alpha: 0.6),
+                      ),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 14),
+            ],
             // Hero Header Card
             Container(
               padding: const EdgeInsets.all(20),

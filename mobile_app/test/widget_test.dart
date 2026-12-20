@@ -1,29 +1,131 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:sensory_pin_app/controllers/perception_controller.dart';
 import 'package:sensory_pin_app/main.dart';
 import 'package:sensory_pin_app/models/app_config.dart';
+import 'package:sensory_pin_app/services/profile_storage_service.dart';
+import 'package:sensory_pin_app/ui/screens/assign_user_setup_screen.dart';
+import 'package:sensory_pin_app/ui/screens/assistive_session_screen.dart';
 import 'package:sensory_pin_app/ui/screens/perception_hud_screen.dart';
+import 'package:sensory_pin_app/ui/screens/role_selection_login_screen.dart';
+import 'package:sensory_pin_app/ui/screens/user_accessibility_home_screen.dart';
+import 'package:sensory_pin_app/ui/theme/app_theme.dart';
+import 'package:sensory_pin_app/ui/widgets/virtual_switch_bar.dart';
+
+class _InMemoryProfileStorage extends ProfileStorageService {
+  UserProfileConfig _saved = const UserProfileConfig();
+
+  @override
+  Future<UserProfileConfig> loadProfile() async => _saved;
+
+  @override
+  Future<bool> saveProfile(UserProfileConfig config) async {
+    _saved = config;
+    return true;
+  }
+
+  @override
+  Future<UserProfileConfig?> loadProfileForCaretaker(
+    String caretakerEmail,
+  ) async {
+    if (_saved.caretakerEmail.trim().toLowerCase() ==
+            caretakerEmail.trim().toLowerCase() &&
+        _saved.isProfileAssigned) {
+      return _saved;
+    }
+    return null;
+  }
+
+  @override
+  Future<void> clearProfile() async {
+    _saved = const UserProfileConfig();
+  }
+}
 
 void main() {
-  testWidgets('SensoryPinApp boots with inline Dev Nav Haptics card', (
+  testWidgets('SensoryPinApp boots to minimal two-icon RoleSelectionLoginScreen',
+      (WidgetTester tester) async {
+    await tester.pumpWidget(const SensoryPinApp());
+    await tester.pumpAndSettle();
+
+    expect(find.text('SENSORY-PIN'), findsOneWidget);
+    expect(find.text('Caretaker Mode'), findsOneWidget);
+    expect(find.text('User Mode'), findsOneWidget);
+    expect(find.text('DEV'), findsOneWidget);
+    expect(find.byType(TextField), findsNothing);
+  });
+
+  testWidgets('User Mode links seeded user@gmail.com directly without errors', (
+    WidgetTester tester,
+  ) async {
+    late PerceptionController controller;
+    await tester.runAsync(() async {
+      controller = PerceptionController(
+        profileStorage: _InMemoryProfileStorage(),
+      );
+      await controller.ready;
+    });
+    addTearDown(controller.dispose);
+
+    await tester.pumpWidget(
+      ChangeNotifierProvider.value(
+        value: controller,
+        child: MaterialApp(
+          theme: AppTheme.darkTheme,
+          home: const RoleSelectionLoginScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('User Mode'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('USER MODE'), findsOneWidget);
+    expect(find.text('OPEN USER MODE'), findsOneWidget);
+
+    await tester.enterText(find.byType(TextField), 'user@gmail.com');
+    await tester.tap(find.text('OPEN USER MODE'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Hello, Ananya'), findsOneWidget);
+    expect(find.text('caretaker@gmail.com'), findsOneWidget);
+    expect(find.text('NAVIGATION MODE'), findsOneWidget);
+  });
+
+  testWidgets('DEV toggle opens Developer Mode and returns to Role Selection', (
     WidgetTester tester,
   ) async {
     await tester.pumpWidget(const SensoryPinApp());
-    await tester.pump();
+    await tester.pumpAndSettle();
 
-    expect(find.text('SENSORY-PIN'), findsOneWidget);
-    expect(find.text('v1.0.0-alpha'), findsOneWidget);
+    await tester.tap(find.text('DEV'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('DEVELOPER MODE'), findsOneWidget);
+    expect(find.text('YOLOv8 Nano'), findsOneWidget);
+    expect(find.text('YOLO26 Nano'), findsOneWidget);
     expect(find.text('3. SILENT MAPS NAV HAPTICS (DEV)'), findsOneWidget);
-    expect(find.text('Background Maps Cue Listener'), findsOneWidget);
+
+    await tester.tap(find.text('Back to User Mode'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Caretaker Mode'), findsOneWidget);
   });
 
   testWidgets(
     'Developer Nav Haptics Lab triggers directional cues and HUD banner',
     (WidgetTester tester) async {
-      final controller = PerceptionController();
-      await controller.setInputSource(InputSource.simulator);
+      late PerceptionController controller;
+      await tester.runAsync(() async {
+        controller = PerceptionController(
+          profileStorage: _InMemoryProfileStorage(),
+        );
+        await controller.ready;
+        await controller.setInputSource(InputSource.simulator);
+      });
+      addTearDown(controller.dispose);
 
       await tester.pumpWidget(
         ChangeNotifierProvider<PerceptionController>.value(
@@ -33,14 +135,12 @@ void main() {
       );
       await tester.pump();
 
-      // Expand SimulatorControlPanel to access Developer Nav-Haptics Lab
       expect(find.text('Hardware Test Suite'), findsOneWidget);
       await tester.tap(find.text('Hardware Test Suite'));
       await tester.pump();
 
       expect(find.text('NAV HAPTICS LAB (DEV)'), findsOneWidget);
 
-      // Trigger RIGHT cue directly
       await tester.ensureVisible(find.text('RIGHT'));
       await tester.tap(find.text('RIGHT'));
       await tester.pump();
@@ -48,7 +148,6 @@ void main() {
       expect(controller.latestNavCue?.direction, NavDirection.right);
       expect(find.text('NAV:R [NO-USB]'), findsOneWidget);
 
-      // Trigger realistic Maps notification preset
       await tester.ensureVisible(find.text('Maps: "Turn left (35 m)"'));
       await tester.tap(find.text('Maps: "Turn left (35 m)"'));
       await tester.pump();
@@ -56,8 +155,279 @@ void main() {
       expect(find.text('NAV:L [NO-USB]'), findsOneWidget);
       expect(find.text('Turn left onto MG Road'), findsOneWidget);
       expect(find.text('35 m'), findsOneWidget);
-
-      controller.dispose();
     },
   );
+
+  testWidgets('AssignUserSetupScreen enforces Deaf-Blind zero-audio notice', (
+    WidgetTester tester,
+  ) async {
+    late PerceptionController controller;
+    await tester.runAsync(() async {
+      controller = PerceptionController(
+        profileStorage: _InMemoryProfileStorage(),
+      );
+      await controller.ready;
+    });
+    addTearDown(controller.dispose);
+
+    await tester.pumpWidget(
+      ChangeNotifierProvider.value(
+        value: controller,
+        child: MaterialApp(
+          theme: AppTheme.darkTheme,
+          home: const AssignUserSetupScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Deaf-Blind Mode'));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('Zero-Audio Guarantee'), findsOneWidget);
+    expect(
+      find.text('Automatically silenced in Deaf-Blind Mode.'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('AssignUserSetupScreen persists the assigned wearer profile', (
+    WidgetTester tester,
+  ) async {
+    final storage = _InMemoryProfileStorage();
+    late PerceptionController controller;
+    await tester.runAsync(() async {
+      controller = PerceptionController(profileStorage: storage);
+      await controller.ready;
+      await controller.signInWithCaretakerEmail('caretaker@gmail.com');
+    });
+    addTearDown(controller.dispose);
+
+    await tester.pumpWidget(
+      ChangeNotifierProvider.value(
+        value: controller,
+        child: MaterialApp(
+          theme: AppTheme.darkTheme,
+          home: const AssignUserSetupScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Caretaker Email'),
+      'caretaker@gmail.com',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextField, 'User Email'),
+      'ananya@gmail.com',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Wearer Name'),
+      'Ananya',
+    );
+    await tester.tap(find.text('Deaf-Blind Mode'));
+    await tester.enterText(find.byType(TextField).last, '1234');
+    final saveFinder = find.text('SAVE & ASSIGN PROFILE');
+    await tester.ensureVisible(saveFinder);
+    await tester.tap(saveFinder);
+    await tester.pumpAndSettle();
+
+    expect(find.text('CARETAKER DASHBOARD'), findsOneWidget);
+    final reloaded = await storage.loadProfileForCaretaker(
+      ' CARETAKER@GMAIL.COM ',
+    );
+    expect(reloaded, isNotNull);
+    expect(reloaded!.wearerName, 'Ananya');
+    expect(reloaded.userEmail, 'ananya@gmail.com');
+    expect(reloaded.activeProfile, AssistiveProfile.deafBlind);
+    expect(reloaded.caretakerPin, '1234');
+    expect(reloaded.hasCompletedSetup, isTrue);
+  });
+
+  testWidgets('UserAccessibilityHomeScreen guards settings with 3s hold + PIN', (
+    WidgetTester tester,
+  ) async {
+    late PerceptionController controller;
+    await tester.runAsync(() async {
+      controller = PerceptionController(
+        profileStorage: _InMemoryProfileStorage(),
+      );
+      await controller.ready;
+      await controller.assignUserProfile(
+        wearerName: 'Ananya',
+        assistiveProfile: AssistiveProfile.deafBlind,
+        dangerThresholdCm: 50.0,
+        cautionThresholdCm: 100.0,
+        caregiverPhone: '+919876543210',
+        geminiApiKey: 'demo-key',
+        caretakerPin: '1234',
+        caretakerEmail: 'care@gmail.com',
+      );
+      await controller.switchRole(UserRole.wearer);
+    });
+    addTearDown(controller.dispose);
+
+    await tester.pumpWidget(
+      ChangeNotifierProvider.value(
+        value: controller,
+        child: MaterialApp(
+          theme: AppTheme.darkTheme,
+          home: const UserAccessibilityHomeScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Hello, Ananya'), findsOneWidget);
+    expect(find.text('PIN DISCONNECTED'), findsOneWidget);
+    expect(find.text('DEAF-BLIND MODE'), findsOneWidget);
+    expect(find.text('Hold 3s to Unlock Caretaker Settings'), findsOneWidget);
+
+    final guardFinder = find.text('Hold 3s to Unlock Caretaker Settings');
+    await tester.ensureVisible(guardFinder);
+    final gesture = await tester.startGesture(tester.getCenter(guardFinder));
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pump(const Duration(milliseconds: 3100));
+    await gesture.up();
+    await tester.pumpAndSettle();
+
+    expect(find.text('Caretaker PIN Required'), findsOneWidget);
+
+    await tester.enterText(find.byType(TextField), '9999');
+    await tester.tap(find.text('UNLOCK'));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Incorrect Caretaker PIN. Staying locked.'),
+      findsOneWidget,
+    );
+
+    await tester.enterText(find.byType(TextField), '1234');
+    await tester.tap(find.text('UNLOCK'));
+    await tester.pumpAndSettle();
+    expect(find.text('CARETAKER DASHBOARD'), findsOneWidget);
+    expect(find.text('HAND OFF TO USER MODE'), findsOneWidget);
+
+    final dashboardHandoff = find.text('HAND OFF TO USER MODE');
+    await tester.ensureVisible(dashboardHandoff);
+    await tester.tap(dashboardHandoff);
+    await tester.pumpAndSettle();
+    expect(controller.activeRole, UserRole.wearer);
+    expect(find.text('DEAF-BLIND MODE (SILENT)'), findsOneWidget);
+    expect(find.text('CARETAKER SOS (+919876543210)'), findsOneWidget);
+  });
+
+  testWidgets(
+      'AssistiveSessionScreen handles Obstacle, Call, Maps, Gemini, SOS & Deaf-Blind silence',
+      (WidgetTester tester) async {
+    final spokenTexts = <String>[];
+    late PerceptionController controller;
+    await tester.runAsync(() async {
+      controller = PerceptionController(
+        profileStorage: _InMemoryProfileStorage(),
+        onGeminiDescribeHook: (bytes, distMm) async =>
+            'Doorway ahead, chair on right.',
+        onSpeakHook: (text, rate) async => spokenTexts.add(text),
+      );
+      await controller.ready;
+      await controller.assignUserProfile(
+        wearerName: 'Ananya',
+        assistiveProfile: AssistiveProfile.deafBlind,
+        dangerThresholdCm: 50.0,
+        cautionThresholdCm: 100.0,
+        caregiverPhone: '+919876543210',
+        geminiApiKey: 'demo-key',
+        caretakerPin: '1234',
+        caretakerEmail: 'care@gmail.com',
+      );
+      await controller.switchRole(UserRole.wearer);
+    });
+    addTearDown(controller.dispose);
+
+    await tester.pumpWidget(
+      ChangeNotifierProvider.value(
+        value: controller,
+        child: MaterialApp(
+          theme: AppTheme.darkTheme,
+          home: const AssistiveSessionScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    controller.setSimulatedDistanceCm(35.0);
+    await tester.pumpAndSettle();
+    expect(find.text('DANGER OBSTACLE'), findsOneWidget);
+    expect(find.text('35.0 cm'), findsOneWidget);
+
+    await controller.simulateNavCue(NavDirection.left, distanceMeters: 30);
+    await tester.pumpAndSettle();
+    expect(find.text('Turn left in 30 m'), findsOneWidget);
+
+    controller.simulateIncomingCall(caller: 'Caregiver');
+    await tester.pumpAndSettle();
+    expect(find.text('INCOMING CALL'), findsOneWidget);
+    await tester.tap(find.text('ANSWER CALL'));
+    await tester.pumpAndSettle();
+    expect(find.text('ACTIVE CALL'), findsOneWidget);
+    await tester.tap(find.text('END CALL'));
+    await tester.pumpAndSettle();
+    expect(find.text('ACTIVE CALL'), findsNothing);
+
+    final describeFinder = find.text('DESCRIBE ROOM (GEMINI AI)');
+    await tester.ensureVisible(describeFinder);
+    await tester.tap(describeFinder);
+    await tester.pumpAndSettle();
+    expect(find.text('Doorway ahead, chair on right.'), findsOneWidget);
+    expect(spokenTexts, isEmpty);
+
+    expect(find.text('ASK GEMINI (VOICE Q&A)'), findsOneWidget);
+
+    final sosFinder = find.text('CARETAKER SOS (+919876543210)');
+    await tester.ensureVisible(sosFinder);
+    await tester.tap(sosFinder);
+    await tester.pumpAndSettle();
+    expect(find.text('SOS ALERT TRIGGERED'), findsOneWidget);
+  });
+
+  testWidgets('VirtualSwitchBar dispatches switches, map cues, and call sim', (
+    WidgetTester tester,
+  ) async {
+    late PerceptionController controller;
+    await tester.runAsync(() async {
+      controller = PerceptionController(
+        profileStorage: _InMemoryProfileStorage(),
+      );
+      await controller.ready;
+    });
+    addTearDown(controller.dispose);
+
+    await tester.pumpWidget(
+      ChangeNotifierProvider.value(
+        value: controller,
+        child: MaterialApp(
+          theme: AppTheme.darkTheme,
+          home: Scaffold(
+            body: Consumer<PerceptionController>(
+              builder: (_, c, _) => VirtualSwitchBar(controller: c),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('BTN2: Mode'));
+    await tester.pumpAndSettle();
+    expect(controller.activeProfile, AssistiveProfile.deafBlind);
+
+    await tester.tap(find.text('L'));
+    await tester.pumpAndSettle();
+    expect(controller.activeNavCue?.direction, NavDirection.left);
+
+    await tester.tap(find.text('Sim Call'));
+    await tester.pumpAndSettle();
+    expect(controller.callStatus, CallStatus.ringing);
+    expect(find.text('End Call'), findsOneWidget);
+  });
 }

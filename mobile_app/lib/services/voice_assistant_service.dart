@@ -80,11 +80,11 @@ class VoiceAssistantService {
       onResult: (result) {
         onResult(result.recognizedWords, result.finalResult);
       },
-      listenFor: const Duration(seconds: 15),
-      pauseFor: const Duration(seconds: 3),
       listenOptions: SpeechListenOptions(
         cancelOnError: true,
         partialResults: true,
+        listenFor: const Duration(seconds: 15),
+        pauseFor: const Duration(seconds: 3),
       ),
     );
     return true;
@@ -99,11 +99,16 @@ class VoiceAssistantService {
   }
 
   /// Speak response aloud unless Deaf-Blind (silent) mode is active.
-  Future<void> speak(String text, {required bool silentMode}) async {
+  Future<void> speak(
+    String text, {
+    required bool silentMode,
+    double speechRate = 0.5,
+  }) async {
     if (silentMode || text.trim().isEmpty) return;
     await initialize();
     _isSpeaking = true;
     try {
+      await _tts.setSpeechRate(speechRate.clamp(0.1, 1.0));
       await _tts.speak(text);
     } finally {
       _isSpeaking = false;

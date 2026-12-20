@@ -25,9 +25,10 @@ class GeminiServiceException implements Exception {
   String toString() => userMessage;
 }
 
-/// Stateless REST client for Google Gemini 3.8 Flash multimodal scene analysis.
+/// Stateless REST client for Google Gemini 2.5 Flash multimodal scene analysis.
 class GeminiVisionService {
-  static const String _model = 'gemini-3.8-flash';
+  static const String defaultModel = 'gemini-2.5-flash';
+  static const String _model = defaultModel;
   static const String _endpoint =
       'https://generativelanguage.googleapis.com/v1beta/models/$_model:generateContent';
 
@@ -42,7 +43,7 @@ class GeminiVisionService {
   GeminiVisionService({http.Client? client})
       : _client = client ?? http.Client();
 
-  /// Validate a Gemini API key using a minimal request to gemini-3.8-flash.
+  /// Validate a Gemini API key using a minimal request to gemini-2.5-flash.
   Future<ApiKeyValidationResult> validateApiKey(String apiKey) async {
     final trimmed = apiKey.trim();
     if (trimmed.isEmpty) {
@@ -76,7 +77,7 @@ class GeminiVisionService {
       if (response.statusCode == 200) {
         return const ApiKeyValidationResult(
           isValid: true,
-          message: 'API key is valid and connected to Gemini 3.8 Flash.',
+          message: 'API key is valid and connected to Gemini 2.5 Flash.',
         );
       }
       return ApiKeyValidationResult(
@@ -155,7 +156,6 @@ class GeminiVisionService {
               'generationConfig': {
                 'temperature': 0.3,
                 'maxOutputTokens': 256,
-                'thinkingConfig': {'thinkingLevel': 'LOW'},
               },
             }),
           )
@@ -206,6 +206,43 @@ class GeminiVisionService {
         'Unable to reach Gemini right now. Please try again.',
       );
     }
+  }
+
+  /// Convenience wrapper used by [AssistiveSessionScreen] for quick scene summaries.
+  Future<String> describeScene({
+    required String apiKey,
+    Uint8List? imageBytes,
+    int? distanceMm,
+    List<String> detectedLabels = const [],
+  }) async {
+    final trimmedKey = apiKey.trim();
+    if (trimmedKey.isEmpty) {
+      throw const GeminiServiceException(
+        'Gemini API key not configured. Add it in Caretaker Setup or Settings.',
+      );
+    }
+
+    if (imageBytes == null || imageBytes.isEmpty) {
+      final distancePart = (distanceMm != null && distanceMm > 0)
+          ? 'Nearest LiDAR obstacle reading is ${(distanceMm / 10.0).toStringAsFixed(0)} cm.'
+          : 'No live camera snapshot or LiDAR distance reading is active.';
+      final labelsPart = detectedLabels.isNotEmpty
+          ? 'Detected nearby objects: ${detectedLabels.take(4).join(', ')}.'
+          : '';
+      return '$distancePart $labelsPart Start the camera stream for full room vision.'
+          .trim();
+    }
+
+    final yoloContext = detectedLabels.isNotEmpty
+        ? ' Local detector hints: ${detectedLabels.take(4).join(', ')}.'
+        : '';
+    return analyzeImage(
+      apiKey: trimmedKey,
+      jpegBytes: imageBytes,
+      question:
+          'Describe immediate path safety, doors or stairs, and nearby obstacles in front of me.$yoloContext',
+      distanceMm: distanceMm,
+    );
   }
 
   String _mapHttpError(int statusCode, String body) {

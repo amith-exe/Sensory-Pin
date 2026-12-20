@@ -236,46 +236,54 @@ class _GeminiAssistantBody extends StatelessWidget {
               Row(
                 children: [
                   Expanded(
-                    child: ElevatedButton.icon(
-                      onPressed: assistant.isBusy
-                          ? null
-                          : () => assistant.describeRoom(),
-                      icon: const Icon(Icons.auto_awesome_rounded, size: 18),
-                      label: const Text('DESCRIBE ROOM'),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFF00E5FF),
-                        foregroundColor: Colors.black,
-                        padding: const EdgeInsets.symmetric(vertical: 16),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(14),
+                    child: Semantics(
+                      button: true,
+                      label: 'Describe room with Gemini AI',
+                      child: ElevatedButton.icon(
+                        onPressed: assistant.isBusy
+                            ? null
+                            : () => assistant.describeRoom(),
+                        icon: const Icon(Icons.auto_awesome_rounded, size: 18),
+                        label: const Text('DESCRIBE ROOM'),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: const Color(0xFF00E5FF),
+                          foregroundColor: Colors.black,
+                          padding: const EdgeInsets.symmetric(vertical: 16),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
                         ),
                       ),
                     ),
                   ),
                   const SizedBox(width: 10),
                   Expanded(
-                    child: ElevatedButton.icon(
-                      onPressed: assistant.isBusy
-                          ? null
-                          : () => assistant.startVoiceQuestion(),
-                      icon: Icon(
-                        assistant.state == AssistantSessionState.listening
-                            ? Icons.hearing_rounded
-                            : Icons.mic_rounded,
-                        size: 20,
-                      ),
-                      label: Text(
-                        assistant.state == AssistantSessionState.listening
-                            ? 'LISTENING...'
-                            : 'ASK (MIC)',
-                      ),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFF1E2638),
-                        foregroundColor: const Color(0xFF00E5FF),
-                        padding: const EdgeInsets.symmetric(vertical: 16),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(14),
-                          side: const BorderSide(color: Color(0xFF00E5FF)),
+                    child: Semantics(
+                      button: true,
+                      label: 'Ask Gemini a question using microphone',
+                      child: ElevatedButton.icon(
+                        onPressed: assistant.isBusy
+                            ? null
+                            : () => assistant.startVoiceQuestion(),
+                        icon: Icon(
+                          assistant.state == AssistantSessionState.listening
+                              ? Icons.hearing_rounded
+                              : Icons.mic_rounded,
+                          size: 20,
+                        ),
+                        label: Text(
+                          assistant.state == AssistantSessionState.listening
+                              ? 'LISTENING...'
+                              : 'ASK (MIC)',
+                        ),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: const Color(0xFF1E2638),
+                          foregroundColor: const Color(0xFF00E5FF),
+                          padding: const EdgeInsets.symmetric(vertical: 16),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                            side: const BorderSide(color: Color(0xFF00E5FF)),
+                          ),
                         ),
                       ),
                     ),
@@ -283,21 +291,25 @@ class _GeminiAssistantBody extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: 10),
-              OutlinedButton.icon(
-                onPressed: () async {
-                  await assistant.stopAssistant();
-                  if (context.mounted) {
-                    Navigator.of(context).pop();
-                  }
-                },
-                icon: const Icon(Icons.stop_circle_outlined, size: 18),
-                label: const Text('STOP & EXIT ASSISTANT'),
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: const Color(0xFFFF3366),
-                  side: const BorderSide(color: Color(0xFFFF3366)),
-                  padding: const EdgeInsets.symmetric(vertical: 14),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
+              Semantics(
+                button: true,
+                label: 'Stop and exit Gemini assistant',
+                child: OutlinedButton.icon(
+                  onPressed: () async {
+                    await assistant.stopAssistant();
+                    if (context.mounted) {
+                      Navigator.of(context).pop();
+                    }
+                  },
+                  icon: const Icon(Icons.stop_circle_outlined, size: 18),
+                  label: const Text('STOP & EXIT ASSISTANT'),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: const Color(0xFFFF3366),
+                    side: const BorderSide(color: Color(0xFFFF3366)),
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                    ),
                   ),
                 ),
               ),
