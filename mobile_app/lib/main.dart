@@ -3,10 +3,11 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'controllers/perception_controller.dart';
 import 'models/app_config.dart';
-import 'ui/theme/app_theme.dart';
+import 'services/profile_settings_service.dart';
 import 'ui/screens/caretaker_dashboard_screen.dart';
 import 'ui/screens/role_selection_login_screen.dart';
 import 'ui/screens/user_accessibility_home_screen.dart';
+import 'ui/theme/app_theme.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -33,7 +34,15 @@ class SensoryPinApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MultiProvider(
       providers: [
-        ChangeNotifierProvider(create: (_) => PerceptionController()),
+        ChangeNotifierProvider(create: (_) => ProfileSettingsService()..load()),
+        ChangeNotifierProxyProvider<ProfileSettingsService, PerceptionController>(
+          create: (_) => PerceptionController(),
+          update: (_, settings, controller) {
+            final ctrl = controller ?? PerceptionController();
+            ctrl.syncFromProfileSettings(settings);
+            return ctrl;
+          },
+        ),
       ],
       child: MaterialApp(
         title: 'Sensory-Pin Mobile',

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:camera/camera.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:image/image.dart' as img;
 import '../models/app_config.dart';
 import '../models/detection_result.dart';
 import '../models/stream_frame.dart';
@@ -12,6 +13,7 @@ import '../services/haptic_service.dart';
 import '../services/nav_notification_service.dart';
 import '../services/phone_camera_service.dart';
 import '../services/profile_repository.dart';
+import '../services/profile_settings_service.dart';
 import '../services/profile_storage_service.dart';
 import '../services/tts_service.dart';
 import '../services/usb_stream_service.dart';
@@ -35,6 +37,8 @@ class PerceptionController extends ChangeNotifier {
   final GeminiVisionService _geminiService;
   final TtsService _ttsService;
   final GoogleAuthService _googleAuthService;
+
+  ProfileSettingsService? _settingsService;
 
   InputSource _inputSource = InputSource.esp32Usb;
   InputSource get inputSource => _inputSource;
@@ -188,6 +192,7 @@ class PerceptionController extends ChangeNotifier {
   bool _isInferencing = false;
   bool _disposed = false;
   bool _hasLocalProfileOverride = false;
+  Completer<Uint8List?>? _jpegSnapshotCompleter;
 
   PerceptionController({
     ProfileRepository? profileRepository,
@@ -228,6 +233,17 @@ class PerceptionController extends ChangeNotifier {
     await refreshPermissions();
     await _yoloService.initialize();
     notifyListeners();
+  }
+
+  /// Synchronize encrypted Gemini key and feedback mode with [ProfileSettingsService].
+  void syncFromProfileSettings(ProfileSettingsService settings) {
+    _settingsService = settings;
+    if (!settings.isLoaded) return;
+
+    final secureKey = settings.apiKey.trim();
+    if (secureKey.isNotEmpty && _profile.geminiApiKey.trim().isEmpty) {
+      _profile = _profile.copyWith(geminiApiKey: secureKey);
+    }
   }
 
   void _attachNativeStreams() {
@@ -385,7 +401,17 @@ class PerceptionController extends ChangeNotifier {
     return await _profileRepository.saveActiveProfile(updated);
   }
 
-  void _syncSettingsToSecureStore(UserProfileConfig updated) {}
+  void _syncSettingsToSecureStore(UserProfileConfig updated) {
+    final settings = _settingsService;
+    if (settings == null) return;
+    if (updated.geminiApiKey.trim().isNotEmpty) {
+      unawaited(settings.saveApiKey(updated.geminiApiKey.trim()));
+    }
+    final targetMode = updated.isDeafBlind
+        ? AssistantFeedbackMode.deafBlind
+        : AssistantFeedbackMode.navigation;
+    unawaited(settings.setFeedbackMode(targetMode));
+  }
 
   /// Sign in with a Caretaker Gmail identifier and persist locally.
   Future<bool> signInWithCaretakerEmail(
@@ -801,13 +827,36 @@ class PerceptionController extends ChangeNotifier {
     await onNavVibrationHook?.call(direction);
   }
 
-  /// Capture a single JPEG snapshot from the active ESP32 USB frame when available.
+  /// Capture a single JPEG snapshot from the currently active source
+  /// without interrupting continuous camera, USB, or YOLO processing.
   Future<Uint8List?> captureLatestJpeg() async {
     final usbBytes = _latestFrame?.imageBytes;
     if (usbBytes != null && usbBytes.isNotEmpty) {
       return Uint8List.fromList(usbBytes);
     }
-    return null;
+
+    if (!_cameraService.isInitialized ||
+        _connectionStatus != ConnectionStatus.streaming) {
+      return null;
+    }
+
+    if (_jpegSnapshotCompleter != null &&
+        !_jpegSnapshotCompleter!.isCompleted) {
+      return _jpegSnapshotCompleter!.future;
+    }
+
+    final completer = Completer<Uint8List?>();
+    _jpegSnapshotCompleter = completer;
+
+    return completer.future.timeout(
+      const Duration(seconds: 2),
+      onTimeout: () {
+        if (_jpegSnapshotCompleter == completer) {
+          _jpegSnapshotCompleter = null;
+        }
+        return null;
+      },
+    );
   }
 
   /// Trigger on-demand Gemini Room / Scene description (#6).
@@ -839,7 +888,9 @@ class PerceptionController extends ChangeNotifier {
         return;
       }
 
-      final activeKey = _profile.geminiApiKey.trim();
+      final activeKey = _profile.geminiApiKey.trim().isNotEmpty
+          ? _profile.geminiApiKey.trim()
+          : (_settingsService?.apiKey.trim() ?? '');
 
       if (activeKey.isEmpty) {
         _geminiState = _geminiState.copyWith(
@@ -1167,9 +1218,26 @@ class PerceptionController extends ChangeNotifier {
   }
 
   void _onCameraFrame(CameraImage image) {
-    if (_disposed ||
-        _connectionStatus != ConnectionStatus.streaming ||
-        _isInferencing) {
+    if (_disposed || _connectionStatus != ConnectionStatus.streaming) {
+      return;
+    }
+
+    // Fulfill non-disruptive on-demand JPEG snapshot request (from PR #24)
+    final pendingSnapshot = _jpegSnapshotCompleter;
+    if (pendingSnapshot != null && !pendingSnapshot.isCompleted) {
+      _jpegSnapshotCompleter = null;
+      _encodeCameraImageToJpeg(
+        image,
+        rotationDegrees: _cameraService.getInferenceRotationDegrees(),
+        mirrorHorizontal: _cameraService.isFrontCamera,
+      ).then((bytes) {
+        if (!pendingSnapshot.isCompleted) pendingSnapshot.complete(bytes);
+      }).catchError((_) {
+        if (!pendingSnapshot.isCompleted) pendingSnapshot.complete(null);
+      });
+    }
+
+    if (_isInferencing) {
       return;
     }
 
@@ -1195,6 +1263,27 @@ class PerceptionController extends ChangeNotifier {
     }).whenComplete(() {
       _isInferencing = false;
     });
+  }
+
+  Future<Uint8List?> _encodeCameraImageToJpeg(
+    CameraImage image, {
+    required int rotationDegrees,
+    required bool mirrorHorizontal,
+  }) {
+    if (image.planes.length < 3) return Future.value(null);
+    final payload = _YuvSnapshotPayload(
+      width: image.width,
+      height: image.height,
+      yBytes: Uint8List.fromList(image.planes[0].bytes),
+      uBytes: Uint8List.fromList(image.planes[1].bytes),
+      vBytes: Uint8List.fromList(image.planes[2].bytes),
+      yRowStride: image.planes[0].bytesPerRow,
+      uvRowStride: image.planes[1].bytesPerRow,
+      uvPixelStride: image.planes[1].bytesPerPixel ?? 1,
+      rotationDegrees: rotationDegrees,
+      mirrorHorizontal: mirrorHorizontal,
+    );
+    return compute(_yuv420ToJpegIsolate, payload);
   }
 
   Future<bool> _startSimulatorPerception() async {
@@ -1297,4 +1386,65 @@ class PerceptionController extends ChangeNotifier {
     _yoloService.dispose();
     super.dispose();
   }
+}
+
+class _YuvSnapshotPayload {
+  final int width;
+  final int height;
+  final Uint8List yBytes;
+  final Uint8List uBytes;
+  final Uint8List vBytes;
+  final int yRowStride;
+  final int uvRowStride;
+  final int uvPixelStride;
+  final int rotationDegrees;
+  final bool mirrorHorizontal;
+
+  const _YuvSnapshotPayload({
+    required this.width,
+    required this.height,
+    required this.yBytes,
+    required this.uBytes,
+    required this.vBytes,
+    required this.yRowStride,
+    required this.uvRowStride,
+    required this.uvPixelStride,
+    required this.rotationDegrees,
+    required this.mirrorHorizontal,
+  });
+}
+
+Uint8List _yuv420ToJpegIsolate(_YuvSnapshotPayload p) {
+  final img.Image rgb = img.Image(width: p.width, height: p.height);
+  for (int y = 0; y < p.height; y++) {
+    final int yRowOffset = y * p.yRowStride;
+    final int uvRowOffset = (y >> 1) * p.uvRowStride;
+    for (int x = 0; x < p.width; x++) {
+      final int yVal = p.yBytes[yRowOffset + x];
+      final int uvIdx = uvRowOffset + (x >> 1) * p.uvPixelStride;
+      final int uVal = p.uBytes[uvIdx] - 128;
+      final int vVal = p.vBytes[uvIdx] - 128;
+
+      final int r = (yVal + (1.370705 * vVal)).round().clamp(0, 255);
+      final int g = (yVal - (0.337633 * uVal) - (0.698001 * vVal))
+          .round()
+          .clamp(0, 255);
+      final int b = (yVal + (1.732446 * uVal)).round().clamp(0, 255);
+      rgb.setPixelRgb(x, y, r, g, b);
+    }
+  }
+
+  img.Image oriented = rgb;
+  if (p.rotationDegrees != 0) {
+    oriented = img.copyRotate(oriented, angle: p.rotationDegrees);
+  }
+  if (p.mirrorHorizontal) {
+    oriented = img.flipHorizontal(oriented);
+  }
+  if (oriented.width > 512 || oriented.height > 512) {
+    oriented = oriented.width >= oriented.height
+        ? img.copyResize(oriented, width: 512)
+        : img.copyResize(oriented, height: 512);
+  }
+  return Uint8List.fromList(img.encodeJpg(oriented, quality: 70));
 }

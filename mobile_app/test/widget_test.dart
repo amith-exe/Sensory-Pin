@@ -381,6 +381,8 @@ void main() {
     expect(find.text('Doorway ahead, chair on right.'), findsOneWidget);
     expect(spokenTexts, isEmpty);
 
+    expect(find.text('ASK GEMINI (VOICE Q&A)'), findsOneWidget);
+
     final sosFinder = find.text('CARETAKER SOS (+919876543210)');
     await tester.ensureVisible(sosFinder);
     await tester.tap(sosFinder);
