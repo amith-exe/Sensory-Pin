@@ -1,16 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
+
 import '../../controllers/perception_controller.dart';
 import '../../models/app_config.dart';
 import '../theme/app_theme.dart';
 import 'assistive_session_screen.dart';
-import 'caretaker_dashboard_screen.dart';
+import 'caretaker_override_sheet.dart';
 import 'home_screen.dart';
 
 /// Simplified, high-contrast home screen for the wearer.
-/// Settings, editing, and role switching are guarded by a 3-second long-press
-/// plus the 4-digit Caretaker PIN so the wearer cannot accidentally break setup.
+/// Temporary Caretaker Override is guarded by a 3-second hold and PIN.
 class UserAccessibilityHomeScreen extends StatefulWidget {
   const UserAccessibilityHomeScreen({super.key});
 
@@ -28,15 +28,16 @@ class _UserAccessibilityHomeScreenState
   @override
   void initState() {
     super.initState();
-    _holdController = AnimationController(
-      vsync: this,
-      duration: const Duration(seconds: 3),
-    )..addStatusListener((status) {
-        if (status == AnimationStatus.completed && !_pinDialogOpen && mounted) {
-          _holdController.reset();
-          _openCaretakerPinDialog();
-        }
-      });
+    _holdController =
+        AnimationController(vsync: this, duration: const Duration(seconds: 3))
+          ..addStatusListener((status) {
+            if (status == AnimationStatus.completed &&
+                !_pinDialogOpen &&
+                mounted) {
+              _holdController.reset();
+              _openCaretakerPinDialog();
+            }
+          });
   }
 
   @override
@@ -71,13 +72,16 @@ class _UserAccessibilityHomeScreenState
     _pinDialogOpen = false;
 
     if (unlocked == true && mounted) {
-      await controller.switchRole(UserRole.caretaker);
-      if (!mounted) return;
-      Navigator.of(context).pushReplacement(
-        MaterialPageRoute(
-          builder: (_) => const CaretakerDashboardScreen(),
-        ),
+      await showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        sheetAnimationStyle: MediaQuery.disableAnimationsOf(context)
+            ? AnimationStyle.noAnimation
+            : null,
+        backgroundColor: AppTheme.surface,
+        builder: (_) => CaretakerOverrideSheet(controller: controller),
       );
+      if (mounted) controller.lockSettings();
     }
   }
 
@@ -86,9 +90,7 @@ class _UserAccessibilityHomeScreenState
     PerceptionController controller,
   ) {
     Navigator.of(context).pushReplacement(
-      MaterialPageRoute(
-        builder: (_) => const AssistiveSessionScreen(),
-      ),
+      MaterialPageRoute(builder: (_) => const AssistiveSessionScreen()),
     );
   }
 
@@ -99,9 +101,10 @@ class _UserAccessibilityHomeScreenState
 
     final bool isPinConnected =
         controller.connectionStatus == ConnectionStatus.connected ||
-            controller.connectionStatus == ConnectionStatus.streaming;
-    final Color connectionColor =
-        isPinConnected ? AppTheme.alertSafe : AppTheme.alertCaution;
+        controller.connectionStatus == ConnectionStatus.streaming;
+    final Color connectionColor = isPinConnected
+        ? AppTheme.alertSafe
+        : AppTheme.alertCaution;
     final Color modeColor = controller.isDeafBlindMode
         ? AppTheme.alertCaution
         : AppTheme.primaryCyan;
@@ -198,12 +201,27 @@ class _UserAccessibilityHomeScreenState
                   ),
                   child: Row(
                     children: [
-                      Icon(
-                        isPinConnected
-                            ? Icons.usb_rounded
-                            : Icons.usb_off_rounded,
-                        color: connectionColor,
-                        size: 38,
+                      TweenAnimationBuilder<double>(
+                        key: ValueKey(isPinConnected),
+                        tween: Tween<double>(
+                          begin: MediaQuery.disableAnimationsOf(context)
+                              ? 1
+                              : 0.96,
+                          end: 1,
+                        ),
+                        duration: MediaQuery.disableAnimationsOf(context)
+                            ? Duration.zero
+                            : const Duration(milliseconds: 420),
+                        curve: Curves.easeOutCubic,
+                        builder: (context, scale, child) =>
+                            Transform.scale(scale: scale, child: child),
+                        child: Icon(
+                          isPinConnected
+                              ? Icons.usb_rounded
+                              : Icons.usb_off_rounded,
+                          color: connectionColor,
+                          size: 38,
+                        ),
                       ),
                       const SizedBox(width: 16),
                       Expanded(
@@ -293,8 +311,8 @@ class _UserAccessibilityHomeScreenState
                               controller.isDeafBlindMode
                                   ? '100% Silent Haptics — zero spoken audio'
                                   : profile.ttsEnabled
-                                      ? 'Vibration + optional spoken voice guidance'
-                                      : 'Vibration feedback only',
+                                  ? 'Vibration + optional spoken voice guidance'
+                                  : 'Vibration feedback only',
                               style: const TextStyle(
                                 color: Colors.white70,
                                 fontSize: 13,
@@ -384,11 +402,10 @@ class _UserAccessibilityHomeScreenState
 
               const SizedBox(height: 30),
 
-              // 3-Second Long-Press + Caretaker PIN Lock Guard
+              // Temporary Caretaker Override hold guard
               Semantics(
                 button: true,
-                label:
-                    'Hold for 3 seconds to unlock Caretaker settings with PIN',
+                label: 'Hold for 3 seconds to open Caretaker Override with PIN',
                 child: GestureDetector(
                   onTapDown: (_) => _startHold(),
                   onTapUp: (_) => _cancelHold(),
@@ -397,8 +414,9 @@ class _UserAccessibilityHomeScreenState
                     animation: _holdController,
                     builder: (context, _) {
                       final double progress = _holdController.value;
-                      final int remainingSeconds =
-                          (3.0 * (1.0 - progress)).ceil().clamp(0, 3);
+                      final int remainingSeconds = (3.0 * (1.0 - progress))
+                          .ceil()
+                          .clamp(0, 3);
 
                       return Container(
                         padding: const EdgeInsets.all(16),
@@ -430,7 +448,7 @@ class _UserAccessibilityHomeScreenState
                                   child: Text(
                                     progress > 0
                                         ? 'Keep Holding (${remainingSeconds}s)...'
-                                        : 'Hold 3s to Unlock Caretaker Settings',
+                                        : 'Hold 3s for Caretaker Override',
                                     textAlign: TextAlign.center,
                                     style: TextStyle(
                                       color: progress > 0
@@ -515,7 +533,7 @@ class _CaretakerPinDialogState extends State<_CaretakerPinDialog> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           const Text(
-            'Enter the 4-digit Caretaker PIN to unlock settings or switch roles.',
+            'Enter the 4-digit Caretaker PIN for temporary settings access.',
             style: TextStyle(color: Colors.white70, fontSize: 13),
           ),
           const SizedBox(height: 14),
@@ -571,15 +589,13 @@ class _CaretakerPinDialogState extends State<_CaretakerPinDialog> {
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(false),
-          child: const Text(
-            'Cancel',
-            style: TextStyle(color: Colors.white70),
-          ),
+          child: const Text('Cancel', style: TextStyle(color: Colors.white70)),
         ),
         ElevatedButton(
           onPressed: () {
-            final ok =
-                widget.controller.unlockSettingsWithPin(_pinController.text);
+            final ok = widget.controller.unlockSettingsWithPin(
+              _pinController.text,
+            );
             if (ok) {
               Navigator.of(context).pop(true);
             } else {

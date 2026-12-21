@@ -7,6 +7,7 @@ import 'package:sensory_pin_app/models/app_config.dart';
 import 'package:sensory_pin_app/services/profile_storage_service.dart';
 import 'package:sensory_pin_app/ui/screens/assign_user_setup_screen.dart';
 import 'package:sensory_pin_app/ui/screens/assistive_session_screen.dart';
+import 'package:sensory_pin_app/ui/screens/caretaker_override_sheet.dart';
 import 'package:sensory_pin_app/ui/screens/perception_hud_screen.dart';
 import 'package:sensory_pin_app/ui/screens/role_selection_login_screen.dart';
 import 'package:sensory_pin_app/ui/screens/user_accessibility_home_screen.dart';
@@ -396,9 +397,9 @@ void main() {
       expect(find.text('Hello, Ananya'), findsOneWidget);
       expect(find.text('PIN DISCONNECTED'), findsOneWidget);
       expect(find.text('DEAF-BLIND MODE'), findsOneWidget);
-      expect(find.text('Hold 3s to Unlock Caretaker Settings'), findsOneWidget);
+      expect(find.text('Hold 3s for Caretaker Override'), findsOneWidget);
 
-      final guardFinder = find.text('Hold 3s to Unlock Caretaker Settings');
+      final guardFinder = find.text('Hold 3s for Caretaker Override');
       await tester.ensureVisible(guardFinder);
       final gesture = await tester.startGesture(tester.getCenter(guardFinder));
       await tester.pump(const Duration(milliseconds: 100));
@@ -419,18 +420,49 @@ void main() {
       await tester.enterText(find.byType(TextField), '1234');
       await tester.tap(find.text('UNLOCK'));
       await tester.pumpAndSettle();
-      expect(find.text('CARETAKER DASHBOARD'), findsOneWidget);
-      expect(find.text('HAND OFF TO USER MODE'), findsOneWidget);
-
-      final dashboardHandoff = find.text('HAND OFF TO USER MODE');
-      await tester.ensureVisible(dashboardHandoff);
-      await tester.tap(dashboardHandoff);
+      expect(find.text('Caretaker Override'), findsOneWidget);
+      expect(find.text('Done & Return to User Mode'), findsOneWidget);
+      expect(controller.activeRole, UserRole.wearer);
+      await tester.tap(find.text('Done & Return to User Mode'));
       await tester.pumpAndSettle();
       expect(controller.activeRole, UserRole.wearer);
-      expect(find.text('DEAF-BLIND MODE (SILENT)'), findsOneWidget);
-      expect(find.text('CARETAKER SOS (+919876543210)'), findsOneWidget);
+      expect(controller.isSettingsLocked, isTrue);
+      expect(find.text('Hello, Ananya'), findsOneWidget);
+      expect(find.text('DEAF-BLIND MODE'), findsOneWidget);
     },
   );
+
+  testWidgets('Caretaker override logout preserves seeded local links', (
+    WidgetTester tester,
+  ) async {
+    late PerceptionController controller;
+    await tester.runAsync(() async {
+      controller = PerceptionController(
+        profileStorage: _InMemoryProfileStorage(),
+      );
+      await controller.ready;
+      await controller.signInWithUserEmail('user@gmail.com');
+    });
+    addTearDown(controller.dispose);
+
+    await tester.pumpWidget(
+      ChangeNotifierProvider.value(
+        value: controller,
+        child: MaterialApp(
+          theme: AppTheme.darkTheme,
+          home: CaretakerOverrideSheet(controller: controller),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Logout / Sign Out'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Caretaker Mode'), findsOneWidget);
+    expect(controller.hasAssignedUserProfile, isFalse);
+    expect(await controller.signInWithUserEmail('user@gmail.com'), isTrue);
+    expect(controller.wearerName, 'Ananya');
+  });
 
   testWidgets(
     'AssistiveSessionScreen handles Obstacle, Call, Maps, Gemini, SOS & Deaf-Blind silence',

@@ -542,6 +542,7 @@ class PerceptionController extends ChangeNotifier {
     AlertPreset alertPreset = AlertPreset.balanced,
     double vibrationStrength = 1.0,
     bool visualAlertsEnabled = true,
+    UserRole? activeRole,
     String? caretakerEmail,
     AuthProviderType? authProvider,
   }) async {
@@ -566,7 +567,7 @@ class PerceptionController extends ChangeNotifier {
       caretakerPin: caretakerPin.trim(),
       isProfileAssigned: true,
       hasCompletedSetup: true,
-      activeRole: UserRole.caretaker,
+      activeRole: activeRole ?? UserRole.caretaker,
       authSessionState: 'active',
       activeProfile: assistiveProfile,
       dangerThresholdCm: nextDanger,

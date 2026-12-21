@@ -22,6 +22,7 @@ class _AssignUserSetupScreenState extends State<AssignUserSetupScreen> {
   late final TextEditingController _phone;
   late final TextEditingController _pin;
   int _step = 0;
+  DisabilityType? _pressedType;
   DisabilityType _disability = DisabilityType.blindLowVision;
   AlertPreset _alertPreset = AlertPreset.balanced;
   double _vibrationStrength = 1;
@@ -151,6 +152,7 @@ class _AssignUserSetupScreenState extends State<AssignUserSetupScreen> {
       ttsSpeechRate: _speechSpeed,
       vibrationStrength: _vibrationStrength,
       visualAlertsEnabled: _visualAlerts,
+      activeRole: widget.isEditing ? c.activeRole : UserRole.caretaker,
     );
     if (!mounted) return;
     setState(() => _isSaving = false);
@@ -218,7 +220,15 @@ class _AssignUserSetupScreenState extends State<AssignUserSetupScreen> {
               Expanded(
                 child: SingleChildScrollView(
                   padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
-                  child: _stepContent(controller),
+                  child: AnimatedSwitcher(
+                    duration: MediaQuery.disableAnimationsOf(context)
+                        ? Duration.zero
+                        : const Duration(milliseconds: 220),
+                    child: KeyedSubtree(
+                      key: ValueKey<int>(_step),
+                      child: _stepContent(controller),
+                    ),
+                  ),
                 ),
               ),
             ],
@@ -447,19 +457,40 @@ class _AssignUserSetupScreenState extends State<AssignUserSetupScreen> {
       button: true,
       selected: selected,
       label: '$title. $subtitle',
-      child: Card(
-        color: selected ? AppTheme.surfaceLight : AppTheme.surface,
-        child: ListTile(
-          leading: Icon(
-            icon,
-            color: selected ? AppTheme.primaryCyan : Colors.white70,
+      child: AnimatedScale(
+        scale: _pressedType == type ? 0.985 : 1,
+        duration: MediaQuery.disableAnimationsOf(context)
+            ? Duration.zero
+            : const Duration(milliseconds: 110),
+        child: AnimatedContainer(
+          duration: MediaQuery.disableAnimationsOf(context)
+              ? Duration.zero
+              : const Duration(milliseconds: 180),
+          decoration: BoxDecoration(
+            color: selected ? AppTheme.surfaceLight : AppTheme.surface,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(
+              color: selected ? AppTheme.primaryCyan : AppTheme.surfaceLight,
+              width: selected ? 2 : 1,
+            ),
           ),
-          title: Text(title),
-          subtitle: Text(subtitle),
-          trailing: selected
-              ? const Icon(Icons.check_circle, color: AppTheme.primaryCyan)
-              : null,
-          onTap: () => setState(() => _disability = type),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(14),
+            onHighlightChanged: (pressed) =>
+                setState(() => _pressedType = pressed ? type : null),
+            onTap: () => setState(() => _disability = type),
+            child: ListTile(
+              leading: Icon(
+                icon,
+                color: selected ? AppTheme.primaryCyan : Colors.white70,
+              ),
+              title: Text(title),
+              subtitle: Text(subtitle),
+              trailing: selected
+                  ? const Icon(Icons.check_circle, color: AppTheme.primaryCyan)
+                  : null,
+            ),
+          ),
         ),
       ),
     );

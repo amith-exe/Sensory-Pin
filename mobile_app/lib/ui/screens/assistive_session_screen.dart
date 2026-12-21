@@ -1,10 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
+
 import '../../controllers/perception_controller.dart';
 import '../../models/app_config.dart';
 import '../theme/app_theme.dart';
-import 'caretaker_dashboard_screen.dart';
+import 'caretaker_override_sheet.dart';
 import 'user_accessibility_home_screen.dart';
 
 /// Active end-user assistive session screen.
@@ -13,7 +14,7 @@ import 'user_accessibility_home_screen.dart';
 /// - Call Priority Override (#3 in #A855F7)
 /// - Silent Map Turn Vibration (#4)
 /// - Gemini Room Describe (#6)
-/// - Caretaker SOS & 3-second Hold + Caretaker PIN Guard
+/// - Caretaker SOS & temporary 3-second Hold + PIN Override
 class AssistiveSessionScreen extends StatefulWidget {
   const AssistiveSessionScreen({super.key});
 
@@ -29,15 +30,16 @@ class _AssistiveSessionScreenState extends State<AssistiveSessionScreen>
   @override
   void initState() {
     super.initState();
-    _holdController = AnimationController(
-      vsync: this,
-      duration: const Duration(seconds: 3),
-    )..addStatusListener((status) {
-        if (status == AnimationStatus.completed && !_pinDialogOpen && mounted) {
-          _holdController.reset();
-          _openCaretakerPinDialog();
-        }
-      });
+    _holdController =
+        AnimationController(vsync: this, duration: const Duration(seconds: 3))
+          ..addStatusListener((status) {
+            if (status == AnimationStatus.completed &&
+                !_pinDialogOpen &&
+                mounted) {
+              _holdController.reset();
+              _openCaretakerPinDialog();
+            }
+          });
   }
 
   @override
@@ -72,13 +74,16 @@ class _AssistiveSessionScreenState extends State<AssistiveSessionScreen>
     _pinDialogOpen = false;
 
     if (unlocked == true && mounted) {
-      await controller.stopPerception();
-      await controller.switchRole(UserRole.caretaker);
-      if (!mounted) return;
-      Navigator.of(context).pushAndRemoveUntil(
-        MaterialPageRoute(builder: (_) => const CaretakerDashboardScreen()),
-        (route) => false,
+      await showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        sheetAnimationStyle: MediaQuery.disableAnimationsOf(context)
+            ? AnimationStyle.noAnimation
+            : null,
+        backgroundColor: AppTheme.surface,
+        builder: (_) => CaretakerOverrideSheet(controller: controller),
       );
+      if (mounted) controller.lockSettings();
     }
   }
 
@@ -97,34 +102,34 @@ class _AssistiveSessionScreenState extends State<AssistiveSessionScreen>
 
     final bool isPinConnected =
         controller.connectionStatus == ConnectionStatus.connected ||
-            controller.connectionStatus == ConnectionStatus.streaming;
+        controller.connectionStatus == ConnectionStatus.streaming;
     final Color modeColor = controller.isDeafBlindMode
         ? AppTheme.alertCaution
         : AppTheme.primaryCyan;
 
     final ({Color color, String title, IconData icon}) obstacleStyle =
         switch (controller.alertLevel) {
-      AlertLevel.danger => (
-          color: AppTheme.alertDanger,
-          title: 'DANGER OBSTACLE',
-          icon: Icons.warning_amber_rounded,
-        ),
-      AlertLevel.caution => (
-          color: AppTheme.alertCaution,
-          title: 'CAUTION OBSTACLE',
-          icon: Icons.info_outline_rounded,
-        ),
-      AlertLevel.safe => (
-          color: AppTheme.alertSafe,
-          title: 'CLEAR PATH',
-          icon: Icons.check_circle_outline_rounded,
-        ),
-      AlertLevel.unknown => (
-          color: Colors.white54,
-          title: 'STANDBY / NO LIDAR',
-          icon: Icons.radar_rounded,
-        ),
-    };
+          AlertLevel.danger => (
+            color: AppTheme.alertDanger,
+            title: 'DANGER OBSTACLE',
+            icon: Icons.warning_amber_rounded,
+          ),
+          AlertLevel.caution => (
+            color: AppTheme.alertCaution,
+            title: 'CAUTION OBSTACLE',
+            icon: Icons.info_outline_rounded,
+          ),
+          AlertLevel.safe => (
+            color: AppTheme.alertSafe,
+            title: 'CLEAR PATH',
+            icon: Icons.check_circle_outline_rounded,
+          ),
+          AlertLevel.unknown => (
+            color: Colors.white54,
+            title: 'STANDBY / NO LIDAR',
+            icon: Icons.radar_rounded,
+          ),
+        };
 
     final String distanceText = controller.latestDistanceMm > 0
         ? '${controller.latestDistanceCm.toStringAsFixed(1)} cm'
@@ -181,10 +186,11 @@ class _AssistiveSessionScreenState extends State<AssistiveSessionScreen>
                         vertical: 6,
                       ),
                       decoration: BoxDecoration(
-                        color: (isPinConnected
-                                ? AppTheme.alertSafe
-                                : AppTheme.alertCaution)
-                            .withValues(alpha: 0.14),
+                        color:
+                            (isPinConnected
+                                    ? AppTheme.alertSafe
+                                    : AppTheme.alertCaution)
+                                .withValues(alpha: 0.14),
                         borderRadius: BorderRadius.circular(8),
                         border: Border.all(
                           color: isPinConnected
@@ -438,9 +444,7 @@ class _AssistiveSessionScreenState extends State<AssistiveSessionScreen>
                       ),
                       const SizedBox(height: 10),
                       Text(
-                        geminiState.error ??
-                            geminiState.lastDescription ??
-                            'Tap Describe Room below for a spatial summary of doors and obstacles.',
+                        geminiState.error ?? geminiState.lastDescription ?? 'Tap Describe Room below for a spatial summary of doors and obstacles.',
                         style: TextStyle(
                           color: geminiState.error != null
                               ? AppTheme.alertDanger
@@ -526,11 +530,10 @@ class _AssistiveSessionScreenState extends State<AssistiveSessionScreen>
 
               const SizedBox(height: 22),
 
-              // 3-Second Long-Press + Caretaker PIN Lock Guard
+              // Temporary Caretaker Override hold guard
               Semantics(
                 button: true,
-                label:
-                    'Hold for 3 seconds to unlock Caretaker settings with PIN',
+                label: 'Hold for 3 seconds to open Caretaker Override with PIN',
                 child: GestureDetector(
                   onTapDown: (_) => _startHold(),
                   onTapUp: (_) => _cancelHold(),
@@ -539,8 +542,9 @@ class _AssistiveSessionScreenState extends State<AssistiveSessionScreen>
                     animation: _holdController,
                     builder: (context, _) {
                       final double progress = _holdController.value;
-                      final int remainingSeconds =
-                          (3.0 * (1.0 - progress)).ceil().clamp(0, 3);
+                      final int remainingSeconds = (3.0 * (1.0 - progress))
+                          .ceil()
+                          .clamp(0, 3);
 
                       return Container(
                         padding: const EdgeInsets.all(16),
@@ -572,7 +576,7 @@ class _AssistiveSessionScreenState extends State<AssistiveSessionScreen>
                                   child: Text(
                                     progress > 0
                                         ? 'Keep Holding (${remainingSeconds}s)...'
-                                        : 'Hold 3s to Unlock Caretaker Settings',
+                                        : 'Hold 3s for Caretaker Override',
                                     textAlign: TextAlign.center,
                                     style: TextStyle(
                                       color: progress > 0
@@ -625,7 +629,9 @@ class _CallOverrideBanner extends StatelessWidget {
 
     return Semantics(
       liveRegion: true,
-      label: isRinging ? 'Incoming call from $caller' : 'Active call with $caller',
+      label: isRinging
+          ? 'Incoming call from $caller'
+          : 'Active call with $caller',
       child: Container(
         padding: const EdgeInsets.all(18),
         decoration: BoxDecoration(
@@ -706,17 +712,23 @@ class _CallOverrideBanner extends StatelessWidget {
                   Expanded(
                     child: Semantics(
                       button: true,
-                      label: controller.isCallMuted ? 'Unmute call' : 'Mute call',
+                      label: controller.isCallMuted
+                          ? 'Unmute call'
+                          : 'Mute call',
                       child: OutlinedButton(
                         onPressed: () => controller.toggleCallMute(),
-                        style: AppTheme.secondaryActionButtonStyle(
-                          borderColor: AppTheme.callAccent,
-                          foregroundColor: Colors.white,
-                        ).copyWith(
-                          minimumSize: const WidgetStatePropertyAll(
-                            Size(double.infinity, AppTheme.primaryCtaHeight),
-                          ),
-                        ),
+                        style:
+                            AppTheme.secondaryActionButtonStyle(
+                              borderColor: AppTheme.callAccent,
+                              foregroundColor: Colors.white,
+                            ).copyWith(
+                              minimumSize: const WidgetStatePropertyAll(
+                                Size(
+                                  double.infinity,
+                                  AppTheme.primaryCtaHeight,
+                                ),
+                              ),
+                            ),
                         child: Text(controller.isCallMuted ? 'UNMUTE' : 'MUTE'),
                       ),
                     ),
@@ -791,7 +803,7 @@ class _SessionCaretakerPinDialogState
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           const Text(
-            'Enter the 4-digit Caretaker PIN to exit to Caretaker Dashboard.',
+            'Enter the 4-digit Caretaker PIN for temporary settings access.',
             style: TextStyle(color: Colors.white70, fontSize: 13),
           ),
           const SizedBox(height: 14),
@@ -847,15 +859,13 @@ class _SessionCaretakerPinDialogState
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(false),
-          child: const Text(
-            'Cancel',
-            style: TextStyle(color: Colors.white70),
-          ),
+          child: const Text('Cancel', style: TextStyle(color: Colors.white70)),
         ),
         ElevatedButton(
           onPressed: () {
-            final ok =
-                widget.controller.unlockSettingsWithPin(_pinController.text);
+            final ok = widget.controller.unlockSettingsWithPin(
+              _pinController.text,
+            );
             if (ok) {
               Navigator.of(context).pop(true);
             } else {
