@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import '../services/gemini_vision_service.dart';
 import '../services/profile_settings_service.dart';
+import '../services/sarvam_tts_service.dart';
 import '../services/voice_assistant_service.dart';
 import 'perception_controller.dart';
 
@@ -51,7 +52,7 @@ class GeminiAssistantController extends ChangeNotifier {
     GeminiVisionService? gemini,
     VoiceAssistantService? voice,
   })  : _gemini = gemini ?? GeminiVisionService(),
-        _voice = voice ?? VoiceAssistantService();
+        _voice = voice ?? VoiceAssistantService(sarvam: SarvamTtsService());
 
   bool get isBusy =>
       _state == AssistantSessionState.capturing ||
@@ -113,7 +114,7 @@ class GeminiAssistantController extends ChangeNotifier {
         : perception.profile.geminiApiKey.trim();
     if (activeKey.isEmpty) {
       _errorMessage =
-          'Gemini API key is not set. Open Profile Settings or Caretaker Setup to add your key.';
+          'Gemini API key is not set. Open Developer Mode → API Keys & Services to add your key.';
       _setState(AssistantSessionState.error);
       return;
     }
@@ -152,12 +153,15 @@ class GeminiAssistantController extends ChangeNotifier {
         _setState(AssistantSessionState.idle);
         _startInactivityTimer();
       } else {
-        // Navigation Mode: speak aloud via Android TTS
+        // Navigation Mode: prefer Sarvam AI TTS with automatic offline fallback
         _setState(AssistantSessionState.speaking);
         await _voice.speak(
           answer,
           silentMode: false,
           speechRate: perception.profile.ttsSpeechRate,
+          sarvamApiKey: settings.sarvamApiKey,
+          sarvamLanguageCode: settings.sarvamLanguageCode,
+          sarvamSpeaker: settings.sarvamSpeaker,
         );
         if (_disposed) return;
         if (_state == AssistantSessionState.speaking) {

@@ -6,7 +6,6 @@ import '../../controllers/perception_controller.dart';
 import '../../models/app_config.dart';
 import '../theme/app_theme.dart';
 import 'caretaker_override_sheet.dart';
-import 'gemini_assistant_screen.dart';
 import 'user_accessibility_home_screen.dart';
 
 /// Active end-user assistive session screen.
@@ -137,7 +136,6 @@ class _AssistiveSessionScreenState extends State<AssistiveSessionScreen>
         : '-- cm';
 
     final navCue = controller.activeNavCue;
-    final geminiState = controller.geminiState;
 
     return Scaffold(
       backgroundColor: AppTheme.background,
@@ -405,120 +403,15 @@ class _AssistiveSessionScreenState extends State<AssistiveSessionScreen>
 
               const SizedBox(height: 16),
 
-              // 5. Gemini Room Description Card (#6 slot)
-              Semantics(
-                liveRegion: true,
-                child: Container(
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: AppTheme.surface,
-                    borderRadius: BorderRadius.circular(18),
-                    border: Border.all(
-                      color: geminiState.error != null
-                          ? AppTheme.alertDanger
-                          : AppTheme.primaryCyan.withValues(alpha: 0.45),
-                    ),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Wrap(
-                        alignment: WrapAlignment.spaceBetween,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        spacing: 8,
-                        children: [
-                          const Text(
-                            'GEMINI ROOM AI (#6)',
-                            style: AppTheme.sectionHeaderStyle,
-                          ),
-                          if (geminiState.lastDescription != null)
-                            OutlinedButton(
-                              onPressed: controller.repeatLastGeminiDescription,
-                              style: AppTheme.secondaryActionButtonStyle(),
-                              child: Text(
-                                controller.isDeafBlindMode
-                                    ? 'Pulse Replay'
-                                    : 'Replay',
-                              ),
-                            ),
-                        ],
-                      ),
-                      const SizedBox(height: 10),
-                      Text(
-                        geminiState.error ?? geminiState.lastDescription ?? 'Tap Describe Room below for a spatial summary of doors and obstacles.',
-                        style: TextStyle(
-                          color: geminiState.error != null
-                              ? AppTheme.alertDanger
-                              : Colors.white,
-                          fontSize: 15,
-                          height: 1.4,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-
               if (controller.lastSwitchEvent != null) ...[
-                const SizedBox(height: 10),
                 Text(
                   'Last Pin Switch: ${controller.lastSwitchEvent!.displayLabel}',
-                  style: const TextStyle(color: Colors.white60, fontSize: 12),
+                  style: AppTheme.captionStyle,
                 ),
+                const SizedBox(height: 14),
               ],
 
-              const SizedBox(height: 20),
-
-              // Primary Action 1: Describe Room (68dp)
-              Semantics(
-                button: true,
-                label: 'Describe room using Gemini AI',
-                child: ElevatedButton.icon(
-                  onPressed: geminiState.isLoading
-                      ? null
-                      : () => controller.describeCurrentScene(),
-                  style: AppTheme.primaryCtaButtonStyle(
-                    backgroundColor: AppTheme.primaryCyan,
-                  ),
-                  icon: const Icon(Icons.auto_awesome_rounded, size: 26),
-                  label: Text(
-                    geminiState.isLoading
-                        ? 'DESCRIBING ROOM...'
-                        : 'DESCRIBE ROOM (GEMINI AI)',
-                  ),
-                ),
-              ),
-
-              const SizedBox(height: 12),
-
-              // Voice Q&A with Gemini Visual Assistant (68dp)
-              Semantics(
-                button: true,
-                label: 'Open Gemini voice visual assistant',
-                child: OutlinedButton.icon(
-                  onPressed: () {
-                    Navigator.of(context).push(
-                      MaterialPageRoute(
-                        builder: (_) => const GeminiAssistantScreen(),
-                      ),
-                    );
-                  },
-                  style: AppTheme.secondaryActionButtonStyle(
-                    borderColor: AppTheme.primaryCyan,
-                    foregroundColor: AppTheme.primaryCyan,
-                  ).copyWith(
-                    minimumSize: const WidgetStatePropertyAll(
-                      Size(double.infinity, AppTheme.primaryCtaHeight),
-                    ),
-                  ),
-                  icon: const Icon(Icons.mic_rounded, size: 26),
-                  label: const Text('ASK GEMINI (VOICE Q&A)'),
-                ),
-              ),
-
-              const SizedBox(height: 12),
-
-              // Primary Action 2: Caretaker SOS (68dp)
+              // Primary Action 1: Caretaker SOS (68dp)
               Semantics(
                 button: true,
                 label: profile.caregiverPhone.isNotEmpty

@@ -6,16 +6,21 @@ import 'package:flutter/services.dart';
 import 'package:image/image.dart' as img;
 import '../models/app_config.dart';
 import '../models/detection_result.dart';
+import '../models/location_log_entry.dart';
 import '../models/stream_frame.dart';
 import '../services/call_service.dart';
+import '../services/credentials_service.dart';
 import '../services/gemini_vision_service.dart';
 import '../services/google_auth_service.dart';
 import '../services/haptic_service.dart';
+import '../services/location_log_repository.dart';
 import '../services/nav_notification_service.dart';
 import '../services/phone_camera_service.dart';
+import '../services/pin_hash_helper.dart';
 import '../services/profile_repository.dart';
 import '../services/profile_settings_service.dart';
 import '../services/profile_storage_service.dart';
+import '../services/sarvam_tts_service.dart';
 import '../services/tts_service.dart';
 import '../services/usb_stream_service.dart';
 import '../services/yolo_service.dart';
@@ -37,9 +42,28 @@ class PerceptionController extends ChangeNotifier {
   final CallService _callService;
   final GeminiVisionService _geminiService;
   final TtsService _ttsService;
+  final SarvamTtsService _sarvamTtsService;
+  final LocationLogRepository _locationRepository;
   final GoogleAuthService _googleAuthService;
 
   ProfileSettingsService? _settingsService;
+  CredentialsService? _credentialsService;
+
+  List<LocationLogEntry> _locationHistory = [];
+  List<LocationLogEntry> get locationHistory =>
+      List.unmodifiable(_locationHistory);
+  LocationLogEntry? get latestLocation =>
+      _locationHistory.isEmpty ? null : _locationHistory.first;
+  bool get locationSharingEnabled => _profile.locationSharingEnabled;
+
+  List<String> get recentUsbTxCommands => _usbService.recentTxCommands;
+  String get lastOledStatus => _usbService.lastOledStatus;
+  CredentialsService? get credentialsService => _credentialsService;
+  bool get hasGeminiKey =>
+      (_credentialsService?.hasGeminiKey ?? false) ||
+      (_settingsService?.hasApiKey ?? false) ||
+      _profile.geminiApiKey.trim().isNotEmpty;
+  bool get hasSarvamKey => _credentialsService?.hasSarvamKey ?? false;
 
   InputSource _inputSource = InputSource.esp32Usb;
   InputSource get inputSource => _inputSource;
@@ -182,10 +206,13 @@ class PerceptionController extends ChangeNotifier {
 
   StreamSubscription<StreamFrame>? _usbFrameSub;
   StreamSubscription<ConnectionStatus>? _usbStatusSub;
+  StreamSubscription<HardwareSwitchEvent>? _usbSwitchSub;
   StreamSubscription<NativeCallEvent>? _callEventSub;
   StreamSubscription<NavCue>? _navCueSub;
   StreamSubscription<void>? _navClearedSub;
   Timer? _simulatorTimer;
+  DateTime _lastObstacleUsbTx = DateTime.fromMillisecondsSinceEpoch(0);
+  String? _lastObstacleUsbPayload;
 
   Future<void>? _initFuture;
   Future<void> get ready => _initFuture ?? Future.value();
@@ -198,10 +225,12 @@ class PerceptionController extends ChangeNotifier {
   PerceptionController({
     ProfileRepository? profileRepository,
     ProfileStorageService? profileStorage,
+    LocationLogRepository? locationRepository,
     NavNotificationService? navService,
     CallService? callService,
     GeminiVisionService? geminiService,
     TtsService? ttsService,
+    SarvamTtsService? sarvamTtsService,
     GoogleAuthService? googleAuthService,
     this.onGeminiDescribeHook,
     this.onSpeakHook,
@@ -213,10 +242,12 @@ class PerceptionController extends ChangeNotifier {
     this.onSosAlertHook,
   }) : _profileRepository =
            profileRepository ?? MockProfileRepository(storage: profileStorage),
+       _locationRepository = locationRepository ?? MockLocationLogRepository(),
        _navService = navService ?? NavNotificationService(),
        _callService = callService ?? CallService(),
        _geminiService = geminiService ?? GeminiVisionService(),
        _ttsService = ttsService ?? TtsService(),
+       _sarvamTtsService = sarvamTtsService ?? SarvamTtsService(),
        _googleAuthService = googleAuthService ?? GoogleAuthService() {
     _initFuture = _initServices();
   }
@@ -228,6 +259,7 @@ class PerceptionController extends ChangeNotifier {
       _hapticService.enabled = loaded.hapticsEnabled;
       _isSettingsLocked = loaded.activeRole == UserRole.wearer;
     }
+    _locationHistory = await _locationRepository.fetchHistory();
     _isProfileLoaded = true;
     _attachNativeStreams();
     await _navService.startListening();
@@ -236,14 +268,18 @@ class PerceptionController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Synchronize encrypted Gemini key and feedback mode with [ProfileSettingsService].
+  /// Attach the centralized encrypted [CredentialsService] (#27).
+  void attachCredentials(CredentialsService credentials) {
+    _credentialsService = credentials;
+  }
+
+  /// Synchronize feedback mode with [ProfileSettingsService].
   void syncFromProfileSettings(ProfileSettingsService settings) {
     _settingsService = settings;
     if (!settings.isLoaded) return;
-
-    final secureKey = settings.apiKey.trim();
-    if (secureKey.isNotEmpty && _profile.geminiApiKey.trim().isEmpty) {
-      _profile = _profile.copyWith(geminiApiKey: secureKey);
+    final key = _credentialsService?.geminiApiKey.trim() ?? settings.apiKey.trim();
+    if (key.isNotEmpty && _profile.geminiApiKey.trim().isEmpty) {
+      _profile = _profile.copyWith(geminiApiKey: key);
     }
   }
 
@@ -261,6 +297,8 @@ class PerceptionController extends ChangeNotifier {
             _callerLabel = event.caller!.trim();
           }
           _lastVibrationPattern = 'CALL:ACTIVE';
+          unawaited(_usbService.sendCallState('ACTIVE'));
+          unawaited(_usbService.sendOledStatus('CALL ACTIVE'));
           notifyListeners();
           break;
         case CallStatus.idle:
@@ -268,6 +306,8 @@ class PerceptionController extends ChangeNotifier {
             _callStatus = CallStatus.idle;
             _callerLabel = null;
             _isCallMuted = false;
+            unawaited(_usbService.sendCallState('IDLE'));
+            unawaited(_usbService.sendOledStatus('SENSORY-PIN READY'));
             notifyListeners();
           }
           break;
@@ -282,6 +322,11 @@ class PerceptionController extends ChangeNotifier {
     _navClearedSub ??= _navService.clearedStream.listen((_) {
       if (_disposed) return;
       clearNavCue();
+    });
+
+    _usbSwitchSub ??= _usbService.switchEventStream.listen((event) {
+      if (_disposed) return;
+      unawaited(handleHardwareSwitchEvent(event));
     });
   }
 
@@ -368,13 +413,18 @@ class PerceptionController extends ChangeNotifier {
       2.0,
     );
 
+    final String? nextPinHash = caretakerPin != null
+        ? PinHashHelper.hashPin(caretakerPin.trim())
+        : null;
+
     final updated = base.copyWith(
       activeRole: activeRole,
       authProvider: authProvider,
       wearerName: wearerName,
       userEmail: userEmail,
       caretakerEmail: caretakerEmail,
-      caretakerPin: caretakerPin,
+      caretakerPin: nextPinHash,
+      lockPin: nextPinHash,
       isProfileAssigned: isProfileAssigned,
       activeProfile: activeProfile,
       dangerThresholdCm: nextDanger,
@@ -404,13 +454,53 @@ class PerceptionController extends ChangeNotifier {
   void _syncSettingsToSecureStore(UserProfileConfig updated) {
     final settings = _settingsService;
     if (settings == null) return;
-    if (updated.geminiApiKey.trim().isNotEmpty) {
-      unawaited(settings.saveApiKey(updated.geminiApiKey.trim()));
-    }
     final targetMode = updated.isDeafBlind
         ? AssistantFeedbackMode.deafBlind
         : AssistantFeedbackMode.navigation;
     unawaited(settings.setFeedbackMode(targetMode));
+  }
+
+  /// Toggle wearer location sharing privacy flag (#29).
+  Future<void> toggleLocationSharing(bool enabled) async {
+    _profile = _profile.copyWith(
+      locationSharingEnabled: enabled,
+      updatedAtIso: DateTime.now().toUtc().toIso8601String(),
+    );
+    notifyListeners();
+    await _profileRepository.saveActiveProfile(_profile);
+  }
+
+  /// Append a local-first location log entry (#29 / #16).
+  Future<void> recordLocationPing({
+    required LocationEventType eventType,
+    required String statusLabel,
+    String? note,
+    double? latitude,
+    double? longitude,
+    String source = 'mock',
+  }) async {
+    if (!locationSharingEnabled && eventType != LocationEventType.sos) return;
+    final prev = latestLocation;
+    final entry = LocationLogEntry(
+      id: 'loc-${DateTime.now().microsecondsSinceEpoch}',
+      latitude: latitude ?? ((prev?.latitude ?? 9.93123) + 0.00018),
+      longitude: longitude ?? ((prev?.longitude ?? 76.26730) + 0.00012),
+      accuracyMeters: 9.0,
+      timestamp: DateTime.now(),
+      eventType: eventType,
+      statusLabel: statusLabel,
+      note: note,
+      source: source,
+    );
+    await _locationRepository.appendEntry(entry);
+    _locationHistory = await _locationRepository.fetchHistory();
+    notifyListeners();
+  }
+
+  Future<void> clearLocationHistory() async {
+    await _locationRepository.clearHistory();
+    _locationHistory = [];
+    notifyListeners();
   }
 
   /// Sign in with a Caretaker Gmail identifier and persist locally.
@@ -535,7 +625,7 @@ class PerceptionController extends ChangeNotifier {
   bool verifyCaretakerPin(String pin) {
     final stored = _profile.caretakerPin.trim();
     if (stored.isEmpty) return false;
-    return pin.trim() == stored;
+    return PinHashHelper.verifyPin(pin, stored);
   }
 
   bool unlockSettingsWithPin(String pin) {
@@ -589,7 +679,7 @@ class PerceptionController extends ChangeNotifier {
           .trim()
           .toLowerCase(),
       authProvider: authProvider ?? _profile.authProvider,
-      caretakerPin: caretakerPin.trim(),
+      caretakerPin: PinHashHelper.hashPin(caretakerPin.trim()),
       isProfileAssigned: true,
       hasCompletedSetup: true,
       activeRole: activeRole ?? UserRole.caretaker,
@@ -609,7 +699,7 @@ class PerceptionController extends ChangeNotifier {
       vibrationStrength: vibrationStrength,
       visualAlertsEnabled: visualAlertsEnabled,
       emergencyPhone: caregiverPhone.trim(),
-      lockPin: caretakerPin.trim(),
+      lockPin: PinHashHelper.hashPin(caretakerPin.trim()),
       pairId:
           '${(caretakerEmail ?? _profile.caretakerEmail).trim().toLowerCase()}|${(userEmail.trim().isNotEmpty ? userEmail : _profile.userEmail).trim().toLowerCase()}',
       updatedAtIso: DateTime.now().toUtc().toIso8601String(),
@@ -921,14 +1011,18 @@ class PerceptionController extends ChangeNotifier {
         return;
       }
 
-      final activeKey = _profile.geminiApiKey.trim().isNotEmpty
-          ? _profile.geminiApiKey.trim()
-          : (_settingsService?.apiKey.trim() ?? '');
+      final activeKey = (_credentialsService?.geminiApiKey.trim().isNotEmpty ??
+              false)
+          ? _credentialsService!.geminiApiKey.trim()
+          : (_settingsService?.apiKey.trim().isNotEmpty ?? false)
+              ? _settingsService!.apiKey.trim()
+              : _profile.geminiApiKey.trim();
 
       if (activeKey.isEmpty) {
         _geminiState = _geminiState.copyWith(
           isLoading: false,
-          error: 'Room description is unavailable right now.',
+          error:
+              'Room description unavailable. Add a Gemini API key in Developer Mode → API Keys & Services.',
         );
         notifyListeners();
         return;
@@ -979,7 +1073,21 @@ class PerceptionController extends ChangeNotifier {
       if (onSpeakHook != null) {
         await onSpeakHook!.call(text, _profile.ttsSpeechRate);
       } else {
-        await _ttsService.speak(text, speechRate: _profile.ttsSpeechRate);
+        final sarvamKey = _credentialsService?.sarvamApiKey.trim() ?? '';
+        bool playedSarvam = false;
+        if (sarvamKey.isNotEmpty) {
+          playedSarvam = await _sarvamTtsService.speak(
+            apiKey: sarvamKey,
+            text: text,
+            silentMode: false,
+            languageCode: _credentialsService!.sarvamLanguageCode,
+            speaker: _credentialsService!.sarvamSpeaker,
+            speechRate: _profile.ttsSpeechRate,
+          );
+        }
+        if (!playedSarvam) {
+          await _ttsService.speak(text, speechRate: _profile.ttsSpeechRate);
+        }
       }
     } finally {
       _isAudioSpeaking = false;
@@ -993,6 +1101,7 @@ class PerceptionController extends ChangeNotifier {
     if (onStopSpeechHook != null) {
       await onStopSpeechHook!.call();
     } else {
+      await _sarvamTtsService.stop();
       await _ttsService.stop();
     }
   }
@@ -1001,7 +1110,15 @@ class PerceptionController extends ChangeNotifier {
     _sosTriggered = true;
     _lastVibrationPattern = 'SOS:ALERT (Urgent continuous pulse)';
     _hapticService.triggerSos();
-    unawaited(_usbService.sendCommand('SOS:ON'));
+    unawaited(_usbService.sendSosAlert(true));
+    unawaited(_usbService.sendOledStatus('SOS ALERT ACTIVE'));
+    unawaited(
+      recordLocationPing(
+        eventType: LocationEventType.sos,
+        statusLabel: 'SOS Active',
+        note: 'SOS triggered from app',
+      ),
+    );
     notifyListeners();
     if (onSosAlertHook != null) {
       await onSosAlertHook!.call();
@@ -1094,6 +1211,37 @@ class PerceptionController extends ChangeNotifier {
   void _triggerObstacleHaptic() {
     if (_callStatus == CallStatus.ringing) return;
     _hapticService.triggerAlert(alertLevel);
+    _dispatchObstacleTelemetry();
+  }
+
+  String _resolveObstacleZone() {
+    if (_detections.isEmpty) return 'C';
+    DetectionResult closest = _detections.first;
+    for (final det in _detections.skip(1)) {
+      if (det.height * det.width > closest.height * closest.width) {
+        closest = det;
+      }
+    }
+    if (closest.centerX < 0.33) return 'L';
+    if (closest.centerX > 0.66) return 'R';
+    return 'C';
+  }
+
+  void _dispatchObstacleTelemetry() {
+    final zone = _resolveObstacleZone();
+    final level = alertLevel;
+    final payload = UsbStreamService.formatObstacleZonePacket(zone, level);
+    final now = DateTime.now();
+    if (payload == _lastObstacleUsbPayload &&
+        now.difference(_lastObstacleUsbTx) < const Duration(milliseconds: 500)) {
+      return;
+    }
+    _lastObstacleUsbPayload = payload;
+    _lastObstacleUsbTx = now;
+    unawaited(_usbService.sendObstacleZone(zone, level));
+    final distText =
+        _latestDistanceMm > 0 ? '${latestDistanceCm.toStringAsFixed(0)}cm' : '--';
+    unawaited(_usbService.sendOledStatus('${level.name.toUpperCase()} $zone $distText'));
   }
 
   Future<void> setYoloModel(YoloModelType model) async {
@@ -1184,10 +1332,30 @@ class PerceptionController extends ChangeNotifier {
     notifyListeners();
 
     _usbStatusSub = _usbService.statusStream.listen((status) {
+      final wasConnected = _connectionStatus == ConnectionStatus.connected ||
+          _connectionStatus == ConnectionStatus.streaming;
+      final isNowConnected = status == ConnectionStatus.connected ||
+          status == ConnectionStatus.streaming;
       _connectionStatus = status;
-      if (status == ConnectionStatus.disconnected) {
+      if (!wasConnected && isNowConnected) {
+        unawaited(_usbService.sendModeSync(_profile.disabilityType));
+        unawaited(
+          recordLocationPing(
+            eventType: LocationEventType.pinConnected,
+            statusLabel: 'Pin Connected',
+            note: 'ESP32-S3 USB-OTG linked',
+          ),
+        );
+      } else if (wasConnected && status == ConnectionStatus.disconnected) {
         _latestFrame = null;
         _detections = [];
+        unawaited(
+          recordLocationPing(
+            eventType: LocationEventType.pinDisconnected,
+            statusLabel: 'Standby',
+            note: 'ESP32-S3 USB-OTG disconnected',
+          ),
+        );
       }
       notifyListeners();
     });
@@ -1409,11 +1577,14 @@ class PerceptionController extends ChangeNotifier {
     _disposed = true;
     _usbFrameSub?.cancel();
     _usbStatusSub?.cancel();
+    _usbSwitchSub?.cancel();
     _callEventSub?.cancel();
     _navCueSub?.cancel();
     _navClearedSub?.cancel();
     _simulatorTimer?.cancel();
+    unawaited(_sarvamTtsService.stop());
     unawaited(_ttsService.stop());
+    _sarvamTtsService.dispose();
     _navService.dispose();
     _usbService.dispose();
     _cameraService.dispose();

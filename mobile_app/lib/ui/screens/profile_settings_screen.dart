@@ -1,215 +1,134 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import '../../services/gemini_vision_service.dart';
+import '../../services/credentials_service.dart';
 import '../../services/profile_settings_service.dart';
+import '../theme/app_theme.dart';
+import 'dev_api_keys_screen.dart';
 
-/// Profile & Settings screen for managing the Gemini API key,
-/// Navigation vs. Deaf-Blind output mode, and inactivity timeout.
-class ProfileSettingsScreen extends StatefulWidget {
+/// Profile & Assistant Settings screen.
+/// API key editing is unified into Developer Mode's [DevApiKeysScreen] (#27).
+class ProfileSettingsScreen extends StatelessWidget {
   const ProfileSettingsScreen({super.key});
-
-  @override
-  State<ProfileSettingsScreen> createState() => _ProfileSettingsScreenState();
-}
-
-class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
-  final TextEditingController _apiKeyController = TextEditingController();
-  final GeminiVisionService _validator = GeminiVisionService();
-
-  bool _obscureKey = true;
-  bool _isValidating = false;
-  ApiKeyValidationResult? _validationResult;
-
-  @override
-  void initState() {
-    super.initState();
-    final settings = context.read<ProfileSettingsService>();
-    _apiKeyController.text = settings.apiKey;
-  }
-
-  @override
-  void dispose() {
-    _apiKeyController.dispose();
-    _validator.dispose();
-    super.dispose();
-  }
-
-  Future<void> _saveAndValidate() async {
-    final settings = context.read<ProfileSettingsService>();
-    final key = _apiKeyController.text.trim();
-    await settings.saveApiKey(key);
-
-    setState(() {
-      _isValidating = true;
-      _validationResult = null;
-    });
-
-    final result = await _validator.validateApiKey(key);
-    if (!mounted) return;
-    setState(() {
-      _isValidating = false;
-      _validationResult = result;
-    });
-  }
 
   @override
   Widget build(BuildContext context) {
     final settings = context.watch<ProfileSettingsService>();
+    final creds = context.watch<CredentialsService>();
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text(
-          'PROFILE & ASSISTANT SETTINGS',
-          style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
-        ),
+        title: const Text('Assistant Settings'),
       ),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(20),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const Text(
-              'GEMINI 3.8 FLASH API KEY',
-              style: TextStyle(
-                color: Color(0xFF00E5FF),
-                fontSize: 12,
-                fontWeight: FontWeight.bold,
-                letterSpacing: 1.2,
+            // Read-only link to centralized DEV API Keys (#27)
+            Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: AppTheme.surface,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: AppTheme.borderSubtle),
               ),
-            ),
-            const SizedBox(height: 10),
-            TextField(
-              controller: _apiKeyController,
-              obscureText: _obscureKey,
-              style: const TextStyle(color: Colors.white, fontSize: 14),
-              decoration: InputDecoration(
-                hintText: 'Paste your Gemini API key',
-                hintStyle: const TextStyle(color: Colors.white38),
-                filled: true,
-                fillColor: const Color(0xFF131926),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  borderSide: const BorderSide(color: Colors.white12),
-                ),
-                suffixIcon: IconButton(
-                  onPressed: () => setState(() => _obscureKey = !_obscureKey),
-                  icon: Icon(
-                    _obscureKey ? Icons.visibility : Icons.visibility_off,
-                    color: Colors.white54,
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                Expanded(
-                  child: ElevatedButton.icon(
-                    onPressed: _isValidating ? null : _saveAndValidate,
-                    icon: _isValidating
-                        ? const SizedBox(
-                            width: 16,
-                            height: 16,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : const Icon(Icons.verified_user_rounded, size: 18),
-                    label: Text(
-                      _isValidating ? 'VALIDATING...' : 'SAVE & VALIDATE KEY',
-                    ),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF00E5FF),
-                      foregroundColor: Colors.black,
-                      padding: const EdgeInsets.symmetric(vertical: 14),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      AppTheme.iconBadge(
+                        Icons.key_rounded,
+                        color: AppTheme.primary,
                       ),
+                      const SizedBox(width: 12),
+                      const Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Centralized API Keys',
+                              style: AppTheme.accessibleTitleStyle,
+                            ),
+                            SizedBox(height: 2),
+                            Text(
+                              'Managed inside Developer Mode (Gemini, Sarvam, Supabase).',
+                              style: AppTheme.captionStyle,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      _StatusChip(
+                        label: creds.hasGeminiKey
+                            ? 'Gemini: Configured'
+                            : 'Gemini: Not Set',
+                        ok: creds.hasGeminiKey,
+                      ),
+                      _StatusChip(
+                        label: creds.hasSarvamKey
+                            ? 'Sarvam TTS: Configured'
+                            : 'Sarvam TTS: Offline Fallback',
+                        ok: creds.hasSarvamKey,
+                      ),
+                      _StatusChip(
+                        label: creds.hasSupabaseConfig
+                            ? 'Supabase: Configured'
+                            : 'Supabase: Local Mock',
+                        ok: creds.hasSupabaseConfig,
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 14),
+                  SizedBox(
+                    width: double.infinity,
+                    child: OutlinedButton.icon(
+                      onPressed: () {
+                        Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (_) => const DevApiKeysScreen(),
+                          ),
+                        );
+                      },
+                      icon: const Icon(Icons.tune_rounded, size: 18),
+                      label: const Text('Open API Keys & Services (DEV)'),
                     ),
                   ),
-                ),
-                const SizedBox(width: 10),
-                IconButton(
-                  tooltip: 'Clear saved key',
-                  onPressed: () async {
-                    _apiKeyController.clear();
-                    await settings.clearApiKey();
-                    if (!mounted) return;
-                    setState(() => _validationResult = null);
-                  },
-                  icon: const Icon(Icons.delete_outline, color: Colors.white54),
-                  style: IconButton.styleFrom(
-                    backgroundColor: const Color(0xFF131926),
-                    padding: const EdgeInsets.all(14),
-                  ),
-                ),
-              ],
+                ],
+              ),
             ),
-            if (_validationResult != null) ...[
-              const SizedBox(height: 12),
-              Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: (_validationResult!.isValid
-                          ? const Color(0xFF00FF66)
-                          : const Color(0xFFFF3366))
-                      .withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(
-                    color: _validationResult!.isValid
-                        ? const Color(0xFF00FF66)
-                        : const Color(0xFFFF3366),
-                  ),
-                ),
-                child: Text(
-                  _validationResult!.message,
-                  style: TextStyle(
-                    color: _validationResult!.isValid
-                        ? const Color(0xFF00FF66)
-                        : const Color(0xFFFF3366),
-                    fontSize: 13,
-                  ),
-                ),
-              ),
-            ],
-            const SizedBox(height: 28),
+
+            const SizedBox(height: 26),
             const Text(
-              'ASSISTANT FEEDBACK MODE',
-              style: TextStyle(
-                color: Color(0xFF00E5FF),
-                fontSize: 12,
-                fontWeight: FontWeight.bold,
-                letterSpacing: 1.2,
-              ),
+              'Assistant Feedback Mode',
+              style: AppTheme.sectionHeaderStyle,
             ),
             const SizedBox(height: 10),
             for (final mode in AssistantFeedbackMode.values) ...[
               _buildModeTile(settings, mode),
               const SizedBox(height: 10),
             ],
-            const SizedBox(height: 20),
+            const SizedBox(height: 22),
             const Text(
-              'INACTIVITY AUTO-TIMEOUT',
-              style: TextStyle(
-                color: Color(0xFF00E5FF),
-                fontSize: 12,
-                fontWeight: FontWeight.bold,
-                letterSpacing: 1.2,
-              ),
+              'Inactivity Auto-Timeout',
+              style: AppTheme.sectionHeaderStyle,
             ),
             const SizedBox(height: 10),
             Wrap(
               spacing: 10,
+              runSpacing: 8,
               children: [15, 30, 60, 0].map((seconds) {
                 final selected = settings.inactivityTimeoutSeconds == seconds;
                 final label = seconds == 0 ? 'Off' : '${seconds}s';
                 return ChoiceChip(
                   label: Text(label),
                   selected: selected,
-                  selectedColor: const Color(0xFF00E5FF),
-                  labelStyle: TextStyle(
-                    color: selected ? Colors.black : Colors.white70,
-                    fontWeight: FontWeight.bold,
-                  ),
-                  backgroundColor: const Color(0xFF131926),
                   onSelected: (_) =>
                       settings.setInactivityTimeoutSeconds(seconds),
                 );
@@ -226,25 +145,34 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
     AssistantFeedbackMode mode,
   ) {
     final selected = settings.feedbackMode == mode;
-    return GestureDetector(
+    final icon = mode == AssistantFeedbackMode.navigation
+        ? Icons.volume_up_rounded
+        : Icons.hearing_disabled_rounded;
+    final accent =
+        mode == AssistantFeedbackMode.navigation ? AppTheme.primary : AppTheme.alertCaution;
+
+    return InkWell(
       onTap: () => settings.setFeedbackMode(mode),
+      borderRadius: BorderRadius.circular(14),
       child: Container(
         padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
-          color: selected ? const Color(0xFF1B2438) : const Color(0xFF131926),
+          color: selected
+              ? accent.withValues(alpha: 0.08)
+              : AppTheme.surface,
           borderRadius: BorderRadius.circular(14),
           border: Border.all(
-            color: selected ? const Color(0xFF00E5FF) : Colors.white12,
-            width: selected ? 2 : 1,
+            color: selected ? accent : AppTheme.borderSubtle,
+            width: selected ? 1.6 : 1,
           ),
         ),
         child: Row(
           children: [
-            Icon(
-              mode == AssistantFeedbackMode.navigation
-                  ? Icons.volume_up_rounded
-                  : Icons.hearing_disabled_rounded,
-              color: selected ? const Color(0xFF00E5FF) : Colors.white54,
+            AppTheme.iconBadge(
+              icon,
+              color: selected ? accent : AppTheme.textMuted,
+              size: 38,
+              iconSize: 19,
             ),
             const SizedBox(width: 12),
             Expanded(
@@ -254,15 +182,15 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
                   Text(
                     mode.title,
                     style: const TextStyle(
-                      color: Colors.white,
-                      fontWeight: FontWeight.bold,
+                      color: AppTheme.textPrimary,
                       fontSize: 14,
+                      fontWeight: FontWeight.w700,
                     ),
                   ),
                   const SizedBox(height: 2),
                   Text(
                     mode.subtitle,
-                    style: const TextStyle(color: Colors.white60, fontSize: 12),
+                    style: AppTheme.captionStyle,
                   ),
                 ],
               ),
@@ -270,10 +198,39 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
             Icon(
               selected
                   ? Icons.check_circle_rounded
-                  : Icons.radio_button_unchecked,
-              color: selected ? const Color(0xFF00E5FF) : Colors.white30,
+                  : Icons.radio_button_unchecked_rounded,
+              color: selected ? accent : AppTheme.textMuted,
+              size: 20,
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+class _StatusChip extends StatelessWidget {
+  final String label;
+  final bool ok;
+
+  const _StatusChip({required this.label, required this.ok});
+
+  @override
+  Widget build(BuildContext context) {
+    final color = ok ? AppTheme.alertSafe : AppTheme.alertCaution;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: color.withValues(alpha: 0.35)),
+      ),
+      child: Text(
+        label,
+        style: TextStyle(
+          color: color,
+          fontSize: 11,
+          fontWeight: FontWeight.w600,
         ),
       ),
     );

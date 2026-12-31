@@ -1,12 +1,12 @@
 import 'package:flutter/foundation.dart';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'credentials_service.dart';
 
 /// Output mode for the Gemini Visual Assistant.
 enum AssistantFeedbackMode {
   navigation(
     title: 'Navigation Mode',
-    subtitle: 'Speaks responses aloud via Android Text-to-Speech',
+    subtitle: 'Speaks responses aloud via Sarvam AI / Android TTS',
   ),
   deafBlind(
     title: 'Deaf-Blind Mode',
@@ -22,34 +22,48 @@ enum AssistantFeedbackMode {
   });
 }
 
-/// Manages local persistence for the Gemini API key (encrypted via Keystore),
-/// feedback mode (Navigation vs. Deaf-Blind), and inactivity timeout.
+/// Manages local persistence for feedback mode and inactivity timeout.
+/// Secret API keys are delegated exclusively to [CredentialsService] (#27).
 class ProfileSettingsService extends ChangeNotifier {
-  static const String _apiKeyStorageKey = 'sensory_pin_gemini_api_key';
   static const String _modePrefKey = 'sensory_pin_assistant_mode';
   static const String _timeoutPrefKey = 'sensory_pin_assistant_timeout_sec';
   static const int defaultTimeoutSeconds = 30;
 
-  final FlutterSecureStorage _secureStorage = const FlutterSecureStorage();
-
-  String _apiKey = '';
+  CredentialsService? _credentials;
   AssistantFeedbackMode _feedbackMode = AssistantFeedbackMode.navigation;
   int _inactivityTimeoutSeconds = defaultTimeoutSeconds;
   bool _isLoaded = false;
 
-  String get apiKey => _apiKey;
-  bool get hasApiKey => _apiKey.trim().isNotEmpty;
+  ProfileSettingsService({this._credentials});
+
+  /// Attach the centralized [CredentialsService] instance.
+  void attachCredentials(CredentialsService credentials) {
+    if (identical(_credentials, credentials)) return;
+    _credentials?.removeListener(_onCredentialsChanged);
+    _credentials = credentials;
+    _credentials?.addListener(_onCredentialsChanged);
+    notifyListeners();
+  }
+
+  void _onCredentialsChanged() => notifyListeners();
+
+  String get apiKey => _credentials?.geminiApiKey ?? '';
+  bool get hasApiKey => _credentials?.hasGeminiKey ?? false;
+  String get sarvamApiKey => _credentials?.sarvamApiKey ?? '';
+  bool get hasSarvamKey => _credentials?.hasSarvamKey ?? false;
+  String get sarvamLanguageCode =>
+      _credentials?.sarvamLanguageCode ?? CredentialsService.defaultSarvamLanguage;
+  String get sarvamSpeaker =>
+      _credentials?.sarvamSpeaker ?? CredentialsService.defaultSarvamSpeaker;
+
   AssistantFeedbackMode get feedbackMode => _feedbackMode;
   bool get isDeafBlindMode => _feedbackMode == AssistantFeedbackMode.deafBlind;
   int get inactivityTimeoutSeconds => _inactivityTimeoutSeconds;
   bool get isLoaded => _isLoaded;
 
-  /// Load saved settings from secure storage and shared preferences.
+  /// Load saved non-secret assistant preferences.
   Future<void> load() async {
     try {
-      final storedKey = await _secureStorage.read(key: _apiKeyStorageKey);
-      _apiKey = storedKey?.trim() ?? '';
-
       final prefs = await SharedPreferences.getInstance();
       final modeName = prefs.getString(_modePrefKey);
       _feedbackMode = AssistantFeedbackMode.values.firstWhere(
@@ -64,25 +78,6 @@ class ProfileSettingsService extends ChangeNotifier {
       _isLoaded = true;
       notifyListeners();
     }
-  }
-
-  /// Persist Gemini API key securely on device.
-  Future<void> saveApiKey(String key) async {
-    final trimmed = key.trim();
-    _apiKey = trimmed;
-    if (trimmed.isEmpty) {
-      await _secureStorage.delete(key: _apiKeyStorageKey);
-    } else {
-      await _secureStorage.write(key: _apiKeyStorageKey, value: trimmed);
-    }
-    notifyListeners();
-  }
-
-  /// Remove saved Gemini API key.
-  Future<void> clearApiKey() async {
-    _apiKey = '';
-    await _secureStorage.delete(key: _apiKeyStorageKey);
-    notifyListeners();
   }
 
   /// Update Navigation vs. Deaf-Blind mode.
@@ -100,5 +95,11 @@ class ProfileSettingsService extends ChangeNotifier {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setInt(_timeoutPrefKey, seconds);
     notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _credentials?.removeListener(_onCredentialsChanged);
+    super.dispose();
   }
 }

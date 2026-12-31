@@ -112,7 +112,7 @@ class GeminiVisionService {
     final trimmedKey = apiKey.trim();
     if (trimmedKey.isEmpty) {
       throw const GeminiServiceException(
-        'Gemini API key is missing. Add and validate your key in Profile Settings.',
+        'Gemini API key is missing. Add it in Developer Mode → API Keys & Services.',
       );
     }
     if (jpegBytes.isEmpty) {
@@ -218,7 +218,7 @@ class GeminiVisionService {
     final trimmedKey = apiKey.trim();
     if (trimmedKey.isEmpty) {
       throw const GeminiServiceException(
-        'Room description is unavailable right now.',
+        'Room description unavailable. Configure your Gemini API key in Developer Mode → API Keys & Services.',
       );
     }
 

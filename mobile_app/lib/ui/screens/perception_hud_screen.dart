@@ -1,8 +1,9 @@
+import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:camera/camera.dart';
 import '../../controllers/perception_controller.dart';
 import '../../models/app_config.dart';
+import '../theme/app_theme.dart';
 import '../widgets/bounding_box_painter.dart';
 import '../widgets/distance_indicator.dart';
 import '../widgets/simulator_control_panel.dart';
@@ -34,10 +35,7 @@ class _PerceptionHudScreenState extends State<PerceptionHudScreen> {
         child: Stack(
           fit: StackFit.expand,
           children: [
-            // 1. Video + Synchronized YOLO Bounding Box Layer
             _buildVideoWithOverlay(controller),
-
-            // 2. Top Telemetry & Control Bar + Compact Nav Cue Pill
             Positioned(
               top: 12,
               left: 12,
@@ -54,8 +52,6 @@ class _PerceptionHudScreenState extends State<PerceptionHudScreen> {
                 ],
               ),
             ),
-
-            // 3. Bottom Distance & Control Bar with Developer Simulator Panel
             Positioned(
               bottom: 16,
               left: 16,
@@ -80,50 +76,30 @@ class _PerceptionHudScreenState extends State<PerceptionHudScreen> {
 
   Widget _buildNavCueBanner(PerceptionController controller) {
     final cue = controller.latestNavCue!;
-    final IconData icon;
-    final Color accent;
-    switch (cue.direction) {
-      case NavDirection.left:
-        icon = Icons.turn_left_rounded;
-        accent = const Color(0xFF00E5FF);
-        break;
-      case NavDirection.right:
-        icon = Icons.turn_right_rounded;
-        accent = const Color(0xFF00E5FF);
-        break;
-      case NavDirection.straight:
-        icon = Icons.straight_rounded;
-        accent = const Color(0xFF00FF66);
-        break;
-      case NavDirection.uTurn:
-        icon = Icons.u_turn_left_rounded;
-        accent = const Color(0xFF00E5FF);
-        break;
-      case NavDirection.arrived:
-        icon = Icons.flag_rounded;
-        accent = const Color(0xFFFFB800);
-        break;
-      case NavDirection.none:
-        icon = Icons.navigation_rounded;
-        accent = Colors.white54;
-        break;
-    }
+    final (IconData icon, Color accent) = switch (cue.direction) {
+      NavDirection.left => (Icons.turn_left_rounded, AppTheme.primary),
+      NavDirection.right => (Icons.turn_right_rounded, AppTheme.primary),
+      NavDirection.straight => (Icons.straight_rounded, AppTheme.alertSafe),
+      NavDirection.uTurn => (Icons.u_turn_left_rounded, AppTheme.primary),
+      NavDirection.arrived => (Icons.flag_rounded, AppTheme.alertCaution),
+      NavDirection.none => (Icons.navigation_rounded, AppTheme.textMuted),
+    };
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       decoration: BoxDecoration(
-        color: const Color(0xFF131926).withValues(alpha: 0.9),
+        color: AppTheme.surface.withValues(alpha: 0.92),
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: accent.withValues(alpha: 0.7), width: 1.2),
+        border: Border.all(color: accent.withValues(alpha: 0.55), width: 1.2),
       ),
       child: Row(
         children: [
           Icon(icon, color: accent, size: 22),
           const SizedBox(width: 8),
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
             decoration: BoxDecoration(
-              color: accent.withValues(alpha: 0.18),
+              color: accent.withValues(alpha: 0.16),
               borderRadius: BorderRadius.circular(6),
             ),
             child: Text(
@@ -131,8 +107,7 @@ class _PerceptionHudScreenState extends State<PerceptionHudScreen> {
               style: TextStyle(
                 color: accent,
                 fontSize: 10,
-                fontWeight: FontWeight.bold,
-                letterSpacing: 0.8,
+                fontWeight: FontWeight.w700,
               ),
             ),
           ),
@@ -143,7 +118,7 @@ class _PerceptionHudScreenState extends State<PerceptionHudScreen> {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(
-                color: Colors.white,
+                color: AppTheme.textPrimary,
                 fontSize: 12,
                 fontWeight: FontWeight.w600,
               ),
@@ -156,7 +131,7 @@ class _PerceptionHudScreenState extends State<PerceptionHudScreen> {
               style: TextStyle(
                 color: accent,
                 fontSize: 12,
-                fontWeight: FontWeight.bold,
+                fontWeight: FontWeight.w700,
               ),
             ),
           ],
@@ -203,12 +178,11 @@ class _PerceptionHudScreenState extends State<PerceptionHudScreen> {
             ),
           ),
         );
-      } else {
-        return _buildPlaceholder(
-          'Connecting to ESP32-S3 Stream...\nEnsure 921,600 baud USB connection',
-          Icons.usb_rounded,
-        );
       }
+      return _buildPlaceholder(
+        'Connecting to ESP32-S3 stream...\nEnsure 921,600 baud USB connection',
+        Icons.usb_rounded,
+      );
     } else if (controller.inputSource == InputSource.phoneCamera) {
       if (controller.cameraService.isInitialized) {
         return Center(
@@ -217,14 +191,12 @@ class _PerceptionHudScreenState extends State<PerceptionHudScreen> {
             child: _buildDetectionOverlay(controller),
           ),
         );
-      } else {
-        return _buildPlaceholder(
-          'Initializing Device Camera...',
-          Icons.camera_alt_rounded,
-        );
       }
+      return _buildPlaceholder(
+        'Initializing device camera...',
+        Icons.camera_alt_rounded,
+      );
     } else {
-      // Simulator Mode: Use camera + real YOLO if available, otherwise synthetic radar grid
       if (controller.cameraService.isInitialized) {
         return Center(
           child: CameraPreview(
@@ -232,56 +204,47 @@ class _PerceptionHudScreenState extends State<PerceptionHudScreen> {
             child: _buildDetectionOverlay(controller),
           ),
         );
-      } else {
-        return Stack(
-          fit: StackFit.expand,
-          children: [
-            _buildSyntheticGrid(),
-            _buildDetectionOverlay(controller),
-          ],
-        );
       }
+      return Stack(
+        fit: StackFit.expand,
+        children: [
+          _buildSyntheticGrid(),
+          _buildDetectionOverlay(controller),
+        ],
+      );
     }
   }
 
   Widget _buildSyntheticGrid() {
     return Container(
       decoration: const BoxDecoration(
-        gradient: RadialGradient(
-          center: Alignment.center,
-          radius: 1.0,
-          colors: [
-            Color(0xFF10192A),
-            Color(0xFF080D16),
-          ],
-        ),
+        color: AppTheme.background,
       ),
       child: Center(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(
+            AppTheme.iconBadge(
               Icons.radar_rounded,
-              color: const Color(0xFF00E5FF).withValues(alpha: 0.35),
-              size: 72,
+              color: AppTheme.primary,
+              size: 64,
+              iconSize: 32,
+              radius: 16,
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 14),
             Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
               decoration: BoxDecoration(
-                color: const Color(0xFF00E5FF).withValues(alpha: 0.1),
-                borderRadius: BorderRadius.circular(6),
-                border: Border.all(
-                  color: const Color(0xFF00E5FF).withValues(alpha: 0.4),
-                ),
+                color: AppTheme.surface,
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: AppTheme.borderSubtle),
               ),
               child: const Text(
-                'HARDWARE SIMULATION ACTIVE',
+                'Hardware Simulation Active',
                 style: TextStyle(
-                  color: Color(0xFF00E5FF),
-                  fontSize: 11,
-                  fontWeight: FontWeight.bold,
-                  letterSpacing: 1.5,
+                  color: AppTheme.textPrimary,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
                 ),
               ),
             ),
@@ -289,8 +252,8 @@ class _PerceptionHudScreenState extends State<PerceptionHudScreen> {
             const Text(
               'Virtual 8x8 LiDAR depth & YOLO engine running',
               style: TextStyle(
-                color: Colors.white54,
-                fontSize: 11,
+                color: AppTheme.textSecondary,
+                fontSize: 12,
               ),
             ),
           ],
@@ -301,13 +264,18 @@ class _PerceptionHudScreenState extends State<PerceptionHudScreen> {
 
   Widget _buildPlaceholder(String message, IconData icon) {
     return Container(
-      color: const Color(0xFF090D16),
+      color: AppTheme.background,
       child: Center(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon,
-                color: const Color(0xFF00E5FF).withValues(alpha: 0.6), size: 48),
+            AppTheme.iconBadge(
+              icon,
+              color: AppTheme.primary,
+              size: 56,
+              iconSize: 28,
+              radius: 14,
+            ),
             const SizedBox(height: 16),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 32),
@@ -315,9 +283,9 @@ class _PerceptionHudScreenState extends State<PerceptionHudScreen> {
                 message,
                 textAlign: TextAlign.center,
                 style: const TextStyle(
-                  color: Colors.white70,
+                  color: AppTheme.textSecondary,
                   fontSize: 13,
-                  height: 1.4,
+                  height: 1.45,
                 ),
               ),
             ),
@@ -327,7 +295,7 @@ class _PerceptionHudScreenState extends State<PerceptionHudScreen> {
               height: 24,
               child: CircularProgressIndicator(
                 strokeWidth: 2,
-                color: Color(0xFF00E5FF),
+                color: AppTheme.primary,
               ),
             ),
           ],
@@ -340,56 +308,56 @@ class _PerceptionHudScreenState extends State<PerceptionHudScreen> {
       BuildContext context, PerceptionController controller) {
     return Row(
       children: [
-        // Back Button
         IconButton(
           onPressed: () {
             controller.stopPerception();
             Navigator.of(context).pop();
           },
-          icon: const Icon(Icons.arrow_back_ios_new_rounded, color: Colors.white),
+          icon: const Icon(
+            Icons.arrow_back_ios_new_rounded,
+            color: AppTheme.textPrimary,
+            size: 18,
+          ),
           style: IconButton.styleFrom(
-            backgroundColor: const Color(0xFF131926).withValues(alpha: 0.85),
-            padding: const EdgeInsets.all(8),
+            backgroundColor: AppTheme.surface.withValues(alpha: 0.9),
+            side: const BorderSide(color: AppTheme.borderSubtle),
           ),
         ),
         const SizedBox(width: 8),
-
-        // FPS Badge
         Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
           decoration: BoxDecoration(
-            color: const Color(0xFF131926).withValues(alpha: 0.85),
+            color: AppTheme.surface.withValues(alpha: 0.9),
             borderRadius: BorderRadius.circular(10),
-            border: Border.all(color: Colors.white12),
+            border: Border.all(color: AppTheme.borderSubtle),
           ),
           child: Row(
             children: [
-              const Icon(Icons.speed_rounded, color: Color(0xFF00FF66), size: 14),
+              const Icon(Icons.speed_rounded,
+                  color: AppTheme.alertSafe, size: 14),
               const SizedBox(width: 5),
               Text(
                 '${controller.currentFps.toStringAsFixed(1)} FPS',
                 style: const TextStyle(
-                  color: Color(0xFF00FF66),
+                  color: AppTheme.textPrimary,
                   fontSize: 11,
-                  fontWeight: FontWeight.bold,
+                  fontWeight: FontWeight.w700,
                 ),
               ),
             ],
           ),
         ),
         const SizedBox(width: 8),
-
-        // Model Switcher Pill
         PopupMenuButton<YoloModelType>(
           initialValue: controller.activeModel,
           onSelected: (model) => controller.setYoloModel(model),
-          color: const Color(0xFF1A2338),
-          itemBuilder: (ctx) => [
-            const PopupMenuItem(
+          color: AppTheme.surfaceLight,
+          itemBuilder: (ctx) => const [
+            PopupMenuItem(
               value: YoloModelType.yolov8n,
               child: Text('YOLOv8 Nano (Stable COCO 80)'),
             ),
-            const PopupMenuItem(
+            PopupMenuItem(
               value: YoloModelType.yolo26n,
               child: Text('YOLO26 Nano (Next-Gen)'),
             ),
@@ -397,45 +365,40 @@ class _PerceptionHudScreenState extends State<PerceptionHudScreen> {
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
             decoration: BoxDecoration(
-              color: const Color(0xFF131926).withValues(alpha: 0.85),
+              color: AppTheme.surface.withValues(alpha: 0.9),
               borderRadius: BorderRadius.circular(10),
-              border: Border.all(
-                  color: const Color(0xFF00E5FF).withValues(alpha: 0.5)),
+              border: Border.all(color: AppTheme.primary.withValues(alpha: 0.5)),
             ),
             child: Row(
               children: [
-                const Icon(Icons.psychology_rounded,
-                    color: Color(0xFF00E5FF), size: 14),
+                const Icon(Icons.memory_rounded,
+                    color: AppTheme.primary, size: 14),
                 const SizedBox(width: 5),
                 Text(
                   controller.activeModel.code.toUpperCase(),
                   style: const TextStyle(
-                    color: Color(0xFF00E5FF),
+                    color: AppTheme.primary,
                     fontSize: 11,
-                    fontWeight: FontWeight.bold,
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
                 const Icon(Icons.arrow_drop_down,
-                    color: Color(0xFF00E5FF), size: 16),
+                    color: AppTheme.primary, size: 16),
               ],
             ),
           ),
         ),
-
         const Spacer(),
-
-        // Flip Camera (If phone camera or simulator)
         if (controller.cameraService.isInitialized)
           IconButton(
             onPressed: () => controller.flipCamera(),
             icon: const Icon(Icons.flip_camera_android_rounded,
-                color: Colors.white, size: 20),
+                color: AppTheme.textPrimary, size: 20),
             style: IconButton.styleFrom(
-              backgroundColor: const Color(0xFF131926).withValues(alpha: 0.85),
+              backgroundColor: AppTheme.surface.withValues(alpha: 0.9),
+              side: const BorderSide(color: AppTheme.borderSubtle),
             ),
           ),
-
-        // Dev Lab Toggle (for live camera / ESP32 developer testing)
         if (controller.inputSource != InputSource.simulator)
           IconButton(
             onPressed: () =>
@@ -443,16 +406,15 @@ class _PerceptionHudScreenState extends State<PerceptionHudScreen> {
             icon: Icon(
               Icons.tune_rounded,
               color: _showDevLabInLiveMode
-                  ? const Color(0xFF00E5FF)
-                  : Colors.white60,
+                  ? AppTheme.primary
+                  : AppTheme.textSecondary,
               size: 20,
             ),
             style: IconButton.styleFrom(
-              backgroundColor: const Color(0xFF131926).withValues(alpha: 0.85),
+              backgroundColor: AppTheme.surface.withValues(alpha: 0.9),
+              side: const BorderSide(color: AppTheme.borderSubtle),
             ),
           ),
-
-        // Haptic Toggle Button
         IconButton(
           onPressed: () => controller.toggleHaptics(),
           icon: Icon(
@@ -460,12 +422,13 @@ class _PerceptionHudScreenState extends State<PerceptionHudScreen> {
                 ? Icons.vibration_rounded
                 : Icons.notifications_off_rounded,
             color: controller.hapticsEnabled
-                ? const Color(0xFF00E5FF)
-                : Colors.white38,
+                ? AppTheme.primary
+                : AppTheme.textMuted,
             size: 20,
           ),
           style: IconButton.styleFrom(
-            backgroundColor: const Color(0xFF131926).withValues(alpha: 0.85),
+            backgroundColor: AppTheme.surface.withValues(alpha: 0.9),
+            side: const BorderSide(color: AppTheme.borderSubtle),
           ),
         ),
       ],
@@ -477,23 +440,19 @@ class _PerceptionHudScreenState extends State<PerceptionHudScreen> {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.end,
       children: [
-        // Real-time LiDAR Distance Gauge
         DistanceIndicator(
           distanceMm: controller.latestDistanceMm,
           alertLevel: controller.alertLevel,
           isCameraOnly: controller.inputSource == InputSource.phoneCamera,
           detectedCount: controller.detections.length,
         ),
-
         const Spacer(),
-
-        // Gemini Visual Assistant Entry Button
         Semantics(
           button: true,
           label: 'Open Gemini Visual Assistant',
           child: FloatingActionButton.small(
             heroTag: 'gemini_assistant',
-            tooltip: 'Gemini Visual Assistant',
+            tooltip: 'Visual Assistant',
             onPressed: () {
               Navigator.of(context).push(
                 MaterialPageRoute(
@@ -501,21 +460,12 @@ class _PerceptionHudScreenState extends State<PerceptionHudScreen> {
                 ),
               );
             },
-            backgroundColor: const Color(0xFF00E5FF),
-            foregroundColor: Colors.black,
-            child: const Text(
-              'GEMINI',
-              style: TextStyle(
-                fontSize: 9,
-                fontWeight: FontWeight.w900,
-                letterSpacing: 0.4,
-              ),
-            ),
+            backgroundColor: AppTheme.primary,
+            foregroundColor: AppTheme.onColorFor(AppTheme.primary),
+            child: const Icon(Icons.center_focus_strong_rounded, size: 20),
           ),
         ),
         const SizedBox(width: 8),
-
-        // Source Switch Button (ESP32 USB <-> Phone Camera <-> Simulator)
         FloatingActionButton.small(
           heroTag: 'switch_source',
           onPressed: () {
@@ -529,8 +479,8 @@ class _PerceptionHudScreenState extends State<PerceptionHudScreen> {
             }
             controller.setInputSource(nextSource);
           },
-          backgroundColor: const Color(0xFF1E2638),
-          foregroundColor: const Color(0xFF00E5FF),
+          backgroundColor: AppTheme.surfaceLight,
+          foregroundColor: AppTheme.textPrimary,
           child: Icon(
             controller.inputSource == InputSource.esp32Usb
                 ? Icons.usb_rounded
@@ -541,15 +491,13 @@ class _PerceptionHudScreenState extends State<PerceptionHudScreen> {
           ),
         ),
         const SizedBox(width: 10),
-
-        // Stop / Disconnect Button
         FloatingActionButton(
           heroTag: 'stop_perception',
           onPressed: () {
             controller.stopPerception();
             Navigator.of(context).pop();
           },
-          backgroundColor: const Color(0xFFFF3366),
+          backgroundColor: AppTheme.alertDanger,
           foregroundColor: Colors.white,
           child: const Icon(Icons.stop_rounded, size: 28),
         ),

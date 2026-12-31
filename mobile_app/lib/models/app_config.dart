@@ -200,6 +200,62 @@ enum HardwareSwitchButton { action, mode, navSos }
 
 enum HardwareSwitchAction { tap, longPress }
 
+/// Auto-applied accessibility & feedback preset for each [DisabilityType].
+class AssistiveProfilePreset {
+  final AssistiveProfile assistiveProfile;
+  final bool ttsEnabled;
+  final bool ttsLockedOff;
+  final bool hapticsEnabled;
+  final double vibrationStrength;
+  final bool visualAlertsEnabled;
+  final String summary;
+
+  const AssistiveProfilePreset({
+    required this.assistiveProfile,
+    required this.ttsEnabled,
+    required this.ttsLockedOff,
+    required this.hapticsEnabled,
+    required this.vibrationStrength,
+    required this.visualAlertsEnabled,
+    required this.summary,
+  });
+
+  static AssistiveProfilePreset forDisability(DisabilityType type) {
+    return switch (type) {
+      DisabilityType.blindLowVision => const AssistiveProfilePreset(
+          assistiveProfile: AssistiveProfile.navigation,
+          ttsEnabled: true,
+          ttsLockedOff: false,
+          hapticsEnabled: true,
+          vibrationStrength: 0.85,
+          visualAlertsEnabled: true,
+          summary:
+              'Blind / Low-Vision preset active: Voice guidance ON, directional haptics ON.',
+        ),
+      DisabilityType.deafBlind => const AssistiveProfilePreset(
+          assistiveProfile: AssistiveProfile.deafBlind,
+          ttsEnabled: false,
+          ttsLockedOff: true,
+          hapticsEnabled: true,
+          vibrationStrength: 1.0,
+          visualAlertsEnabled: true,
+          summary:
+              'Deaf-Blind preset active: Voice TTS locked OFF, zero audio, max-strength haptics.',
+        ),
+      DisabilityType.hardOfHearingDeaf => const AssistiveProfilePreset(
+          assistiveProfile: AssistiveProfile.deafBlind,
+          ttsEnabled: false,
+          ttsLockedOff: false,
+          hapticsEnabled: true,
+          vibrationStrength: 1.0,
+          visualAlertsEnabled: true,
+          summary:
+              'Hard of Hearing preset active: High-contrast visual alerts & strong haptics enabled.',
+        ),
+    };
+  }
+}
+
 class HardwareSwitchEvent {
   final HardwareSwitchButton button;
   final HardwareSwitchAction action;
@@ -210,6 +266,36 @@ class HardwareSwitchEvent {
     this.action = HardwareSwitchAction.tap,
     DateTime? timestamp,
   }) : timestamp = timestamp ?? DateTime.now();
+
+  /// Parse an explicit ASCII wire token (`BTN:ACTION`, `BTN:ACTION:LONG`,
+  /// `BTN:MODE`, `BTN:NAV`, `BTN:SOS`). Returns null for unknown tokens.
+  static HardwareSwitchEvent? fromWireToken(String raw) {
+    final normalized = raw.trim().toUpperCase();
+    if (!normalized.startsWith('BTN:')) return null;
+    final parts = normalized.split(':');
+    if (parts.length < 2) return null;
+    final isLong = parts.length >= 3 &&
+        (parts[2] == 'LONG' || parts[2] == 'HOLD' || parts[2] == 'SOS');
+    return switch (parts[1]) {
+      'ACTION' || 'SW1' => HardwareSwitchEvent(
+          button: HardwareSwitchButton.action,
+          action: isLong ? HardwareSwitchAction.longPress : HardwareSwitchAction.tap,
+        ),
+      'MODE' || 'SW2' => HardwareSwitchEvent(
+          button: HardwareSwitchButton.mode,
+          action: isLong ? HardwareSwitchAction.longPress : HardwareSwitchAction.tap,
+        ),
+      'NAV' || 'SW3' => HardwareSwitchEvent(
+          button: HardwareSwitchButton.navSos,
+          action: isLong ? HardwareSwitchAction.longPress : HardwareSwitchAction.tap,
+        ),
+      'SOS' => HardwareSwitchEvent(
+          button: HardwareSwitchButton.navSos,
+          action: HardwareSwitchAction.longPress,
+        ),
+      _ => null,
+    };
+  }
 
   String get displayLabel {
     final String buttonLabel = switch (button) {
@@ -279,6 +365,7 @@ class UserProfileConfig {
   final double ttsSpeechRate;
   final String caregiverPhone;
   final String geminiApiKey;
+  final bool locationSharingEnabled;
   final bool hasCompletedSetup;
   final String? updatedAtIso;
 
@@ -308,6 +395,7 @@ class UserProfileConfig {
     this.ttsSpeechRate = 0.50,
     this.caregiverPhone = '',
     this.geminiApiKey = '',
+    this.locationSharingEnabled = true,
     this.hasCompletedSetup = false,
     this.updatedAtIso,
   });
@@ -321,7 +409,9 @@ class UserProfileConfig {
 
   bool get hasCaretakerEmail => caretakerEmail.trim().isNotEmpty;
 
-  bool get hasCaretakerPin => caretakerPin.trim().length == 4;
+  bool get hasCaretakerPin =>
+      caretakerPin.trim().length == 4 ||
+      caretakerPin.trim().startsWith('sha256:');
 
   UserProfileConfig copyWith({
     bool? voiceGuidanceEnabled,
@@ -349,6 +439,7 @@ class UserProfileConfig {
     double? ttsSpeechRate,
     String? caregiverPhone,
     String? geminiApiKey,
+    bool? locationSharingEnabled,
     bool? hasCompletedSetup,
     String? updatedAtIso,
   }) {
@@ -378,6 +469,8 @@ class UserProfileConfig {
       ttsSpeechRate: ttsSpeechRate ?? this.ttsSpeechRate,
       caregiverPhone: caregiverPhone ?? this.caregiverPhone,
       geminiApiKey: geminiApiKey ?? this.geminiApiKey,
+      locationSharingEnabled:
+          locationSharingEnabled ?? this.locationSharingEnabled,
       hasCompletedSetup: hasCompletedSetup ?? this.hasCompletedSetup,
       updatedAtIso: updatedAtIso ?? this.updatedAtIso,
     );
@@ -410,6 +503,7 @@ class UserProfileConfig {
       'ttsSpeechRate': ttsSpeechRate,
       'caregiverPhone': caregiverPhone,
       if (includeSensitiveFields) 'geminiApiKey': geminiApiKey,
+      'locationSharingEnabled': locationSharingEnabled,
       'hasCompletedSetup': hasCompletedSetup,
       'updatedAtIso': updatedAtIso,
     };
@@ -528,6 +622,9 @@ class UserProfileConfig {
       geminiApiKey: json['geminiApiKey'] is String
           ? json['geminiApiKey'] as String
           : '',
+      locationSharingEnabled: json['locationSharingEnabled'] is bool
+          ? json['locationSharingEnabled'] as bool
+          : true,
       hasCompletedSetup: json['hasCompletedSetup'] is bool
           ? json['hasCompletedSetup'] as bool
           : false,
@@ -566,6 +663,7 @@ class UserProfileConfig {
         other.ttsSpeechRate == ttsSpeechRate &&
         other.caregiverPhone == caregiverPhone &&
         other.geminiApiKey == geminiApiKey &&
+        other.locationSharingEnabled == locationSharingEnabled &&
         other.hasCompletedSetup == hasCompletedSetup &&
         other.updatedAtIso == updatedAtIso;
   }
@@ -597,6 +695,7 @@ class UserProfileConfig {
     ttsSpeechRate,
     caregiverPhone,
     geminiApiKey,
+    locationSharingEnabled,
     hasCompletedSetup,
     updatedAtIso,
   ]);

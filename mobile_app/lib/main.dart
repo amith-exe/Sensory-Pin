@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'controllers/perception_controller.dart';
 import 'models/app_config.dart';
+import 'services/credentials_service.dart';
 import 'services/profile_settings_service.dart';
 import 'ui/screens/caretaker_dashboard_screen.dart';
 import 'ui/screens/role_selection_login_screen.dart';
@@ -12,12 +13,11 @@ import 'ui/theme/app_theme.dart';
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  // Set system UI overlay style
   SystemChrome.setSystemUIOverlayStyle(
     const SystemUiOverlayStyle(
       statusBarColor: Colors.transparent,
       statusBarIconBrightness: Brightness.light,
-      systemNavigationBarColor: Color(0xFF090D16),
+      systemNavigationBarColor: AppTheme.background,
       systemNavigationBarIconBrightness: Brightness.light,
     ),
   );
@@ -34,11 +34,23 @@ class SensoryPinApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MultiProvider(
       providers: [
-        ChangeNotifierProvider(create: (_) => ProfileSettingsService()..load()),
-        ChangeNotifierProxyProvider<ProfileSettingsService, PerceptionController>(
+        ChangeNotifierProvider(
+          create: (_) => CredentialsService()..load(),
+        ),
+        ChangeNotifierProxyProvider<CredentialsService, ProfileSettingsService>(
+          create: (_) => ProfileSettingsService()..load(),
+          update: (_, credentials, settings) {
+            final svc = settings ?? (ProfileSettingsService()..load());
+            svc.attachCredentials(credentials);
+            return svc;
+          },
+        ),
+        ChangeNotifierProxyProvider2<CredentialsService, ProfileSettingsService,
+            PerceptionController>(
           create: (_) => PerceptionController(),
-          update: (_, settings, controller) {
+          update: (_, credentials, settings, controller) {
             final ctrl = controller ?? PerceptionController();
+            ctrl.attachCredentials(credentials);
             ctrl.syncFromProfileSettings(settings);
             return ctrl;
           },
