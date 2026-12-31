@@ -7,6 +7,7 @@ import '../widgets/bounding_box_painter.dart';
 import '../widgets/distance_indicator.dart';
 import '../widgets/simulator_control_panel.dart';
 import '../widgets/virtual_switch_bar.dart';
+import 'gemini_assistant_screen.dart';
 
 /// Live perception HUD screen streaming video from the ESP32-S3 (or phone camera),
 /// displaying real-time ONNX YOLO bounding box predictions, LiDAR proximity warnings,
@@ -485,6 +486,34 @@ class _PerceptionHudScreenState extends State<PerceptionHudScreen> {
         ),
 
         const Spacer(),
+
+        // Gemini Visual Assistant Entry Button
+        Semantics(
+          button: true,
+          label: 'Open Gemini Visual Assistant',
+          child: FloatingActionButton.small(
+            heroTag: 'gemini_assistant',
+            tooltip: 'Gemini Visual Assistant',
+            onPressed: () {
+              Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => const GeminiAssistantScreen(),
+                ),
+              );
+            },
+            backgroundColor: const Color(0xFF00E5FF),
+            foregroundColor: Colors.black,
+            child: const Text(
+              'GEMINI',
+              style: TextStyle(
+                fontSize: 9,
+                fontWeight: FontWeight.w900,
+                letterSpacing: 0.4,
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(width: 8),
 
         // Source Switch Button (ESP32 USB <-> Phone Camera <-> Simulator)
         FloatingActionButton.small(

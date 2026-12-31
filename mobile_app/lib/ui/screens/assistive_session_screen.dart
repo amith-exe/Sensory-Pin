@@ -6,6 +6,7 @@ import '../../controllers/perception_controller.dart';
 import '../../models/app_config.dart';
 import '../theme/app_theme.dart';
 import 'caretaker_override_sheet.dart';
+import 'gemini_assistant_screen.dart';
 import 'user_accessibility_home_screen.dart';
 
 /// Active end-user assistive session screen.
@@ -485,6 +486,33 @@ class _AssistiveSessionScreenState extends State<AssistiveSessionScreen>
                         ? 'DESCRIBING ROOM...'
                         : 'DESCRIBE ROOM (GEMINI AI)',
                   ),
+                ),
+              ),
+
+              const SizedBox(height: 12),
+
+              // Voice Q&A with Gemini Visual Assistant (68dp)
+              Semantics(
+                button: true,
+                label: 'Open Gemini voice visual assistant',
+                child: OutlinedButton.icon(
+                  onPressed: () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => const GeminiAssistantScreen(),
+                      ),
+                    );
+                  },
+                  style: AppTheme.secondaryActionButtonStyle(
+                    borderColor: AppTheme.primaryCyan,
+                    foregroundColor: AppTheme.primaryCyan,
+                  ).copyWith(
+                    minimumSize: const WidgetStatePropertyAll(
+                      Size(double.infinity, AppTheme.primaryCtaHeight),
+                    ),
+                  ),
+                  icon: const Icon(Icons.mic_rounded, size: 26),
+                  label: const Text('ASK GEMINI (VOICE Q&A)'),
                 ),
               ),
 
