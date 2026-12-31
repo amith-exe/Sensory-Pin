@@ -1,22 +1,28 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 import 'package:speech_to_text/speech_to_text.dart';
+import 'sarvam_tts_service.dart';
 
-/// Manages phone microphone speech-to-text input and Android Text-to-Speech output.
+/// Manages phone microphone speech-to-text input and voice output.
+/// Prefers Sarvam AI TTS (#26) when configured, falling back automatically
+/// to offline Android Text-to-Speech. Strictly silent in Deaf-Blind mode.
 class VoiceAssistantService {
   final SpeechToText _speech = SpeechToText();
   final FlutterTts _tts = FlutterTts();
+  final SarvamTtsService? _sarvam;
 
   bool _speechAvailable = false;
   bool _ttsInitialized = false;
   bool _isListening = false;
   bool _isSpeaking = false;
 
+  VoiceAssistantService({this._sarvam});
+
   bool get isListening => _isListening;
   bool get isSpeaking => _isSpeaking;
   bool get isSpeechAvailable => _speechAvailable;
 
-  /// Initialize speech recognition and TTS engines.
+  /// Initialize speech recognition and offline TTS engines.
   Future<bool> initialize() async {
     if (!_ttsInitialized) {
       try {
@@ -99,12 +105,40 @@ class VoiceAssistantService {
   }
 
   /// Speak response aloud unless Deaf-Blind (silent) mode is active.
+  /// Tries Sarvam AI first if [sarvamApiKey] is supplied, otherwise falls back
+  /// seamlessly to offline FlutterTts.
   Future<void> speak(
     String text, {
     required bool silentMode,
     double speechRate = 0.5,
+    String sarvamApiKey = '',
+    String sarvamLanguageCode = SarvamTtsService.defaultLanguageCode,
+    String sarvamSpeaker = SarvamTtsService.defaultSpeaker,
   }) async {
     if (silentMode || text.trim().isEmpty) return;
+
+    if (_sarvam != null && sarvamApiKey.trim().isNotEmpty) {
+      _isSpeaking = true;
+      try {
+        final played = await _sarvam.speak(
+          apiKey: sarvamApiKey,
+          text: text,
+          silentMode: false,
+          languageCode: sarvamLanguageCode,
+          speaker: sarvamSpeaker,
+          speechRate: speechRate,
+        );
+        if (played) {
+          _isSpeaking = false;
+          return;
+        }
+      } catch (e) {
+        debugPrint('[Voice] Sarvam TTS failed, falling back to offline: $e');
+      } finally {
+        _isSpeaking = false;
+      }
+    }
+
     await initialize();
     _isSpeaking = true;
     try {
@@ -115,8 +149,9 @@ class VoiceAssistantService {
     }
   }
 
-  /// Immediately stop any active TTS speech.
+  /// Immediately stop any active TTS speech (Sarvam or offline).
   Future<void> stopSpeaking() async {
+    await _sarvam?.stop();
     if (_isSpeaking) {
       await _tts.stop();
       _isSpeaking = false;

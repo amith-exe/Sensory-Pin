@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 import '../../controllers/gemini_assistant_controller.dart';
 import '../../controllers/perception_controller.dart';
 import '../../services/profile_settings_service.dart';
+import '../theme/app_theme.dart';
 import 'profile_settings_screen.dart';
 
 /// Dedicated Gemini Visual Assistant screen for voice Q&A and room description
@@ -26,22 +27,15 @@ class _GeminiAssistantBody extends StatelessWidget {
   const _GeminiAssistantBody();
 
   String _statusLabel(AssistantSessionState state) {
-    switch (state) {
-      case AssistantSessionState.idle:
-        return 'READY';
-      case AssistantSessionState.listening:
-        return 'LISTENING';
-      case AssistantSessionState.capturing:
-        return 'CAPTURING';
-      case AssistantSessionState.analyzing:
-        return 'ANALYZING';
-      case AssistantSessionState.speaking:
-        return 'SPEAKING';
-      case AssistantSessionState.timedOut:
-        return 'TIMED OUT';
-      case AssistantSessionState.error:
-        return 'ERROR';
-    }
+    return switch (state) {
+      AssistantSessionState.idle => 'Ready',
+      AssistantSessionState.listening => 'Listening',
+      AssistantSessionState.capturing => 'Capturing',
+      AssistantSessionState.analyzing => 'Analyzing',
+      AssistantSessionState.speaking => 'Speaking',
+      AssistantSessionState.timedOut => 'Timed Out',
+      AssistantSessionState.error => 'Error',
+    };
   }
 
   @override
@@ -51,13 +45,10 @@ class _GeminiAssistantBody extends StatelessWidget {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text(
-          'GEMINI VISUAL ASSISTANT',
-          style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
-        ),
+        title: const Text('Visual Assistant'),
         actions: [
           IconButton(
-            tooltip: 'Profile & Settings',
+            tooltip: 'Assistant Settings',
             icon: const Icon(Icons.settings_rounded),
             onPressed: () {
               Navigator.of(context).push(
@@ -75,44 +66,41 @@ class _GeminiAssistantBody extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              // Status + Mode Row
               Row(
                 children: [
                   Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 5,
-                    ),
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                     decoration: BoxDecoration(
-                      color: const Color(0xFF00E5FF).withValues(alpha: 0.15),
+                      color: AppTheme.primary.withValues(alpha: 0.14),
                       borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: const Color(0xFF00E5FF)),
+                      border:
+                          Border.all(color: AppTheme.primary.withValues(alpha: 0.4)),
                     ),
                     child: Text(
                       _statusLabel(assistant.state),
                       style: const TextStyle(
-                        color: Color(0xFF00E5FF),
-                        fontSize: 11,
-                        fontWeight: FontWeight.bold,
+                        color: AppTheme.primary,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
                   ),
                   const SizedBox(width: 8),
                   Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 5,
-                    ),
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                     decoration: BoxDecoration(
-                      color: Colors.white10,
+                      color: AppTheme.surfaceLight,
                       borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: AppTheme.borderSubtle),
                     ),
                     child: Text(
-                      settings.isDeafBlindMode ? 'SILENT' : 'VOICE ON',
+                      settings.isDeafBlindMode ? 'Silent Mode' : 'Voice On',
                       style: const TextStyle(
-                        color: Colors.white70,
-                        fontSize: 11,
-                        fontWeight: FontWeight.bold,
+                        color: AppTheme.textSecondary,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
                   ),
@@ -121,22 +109,20 @@ class _GeminiAssistantBody extends StatelessWidget {
                     Text(
                       'Auto-off: ${assistant.remainingSeconds}s',
                       style: const TextStyle(
-                        color: Colors.white60,
+                        color: AppTheme.textMuted,
                         fontSize: 12,
                       ),
                     ),
                 ],
               ),
               const SizedBox(height: 14),
-
-              // Captured Snapshot Preview
               Expanded(
                 flex: 4,
                 child: Container(
                   decoration: BoxDecoration(
-                    color: const Color(0xFF131926),
+                    color: AppTheme.surface,
                     borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: Colors.white12),
+                    border: Border.all(color: AppTheme.borderSubtle),
                   ),
                   clipBehavior: Clip.antiAlias,
                   child: assistant.lastSnapshotJpeg != null
@@ -144,21 +130,23 @@ class _GeminiAssistantBody extends StatelessWidget {
                           assistant.lastSnapshotJpeg!,
                           fit: BoxFit.contain,
                         )
-                      : const Center(
+                      : Center(
                           child: Column(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              Icon(
-                                Icons.camera_enhance_rounded,
-                                color: Colors.white30,
-                                size: 42,
+                              AppTheme.iconBadge(
+                                Icons.center_focus_strong_rounded,
+                                color: AppTheme.textSecondary,
+                                size: 52,
+                                iconSize: 26,
+                                radius: 14,
                               ),
-                              SizedBox(height: 8),
-                              Text(
-                                'Tap DESCRIBE ROOM or ASK (MIC)\nto capture the current frame',
+                              const SizedBox(height: 10),
+                              const Text(
+                                'Tap Describe Room or Ask (Mic)\nto capture the current frame',
                                 textAlign: TextAlign.center,
                                 style: TextStyle(
-                                  color: Colors.white54,
+                                  color: AppTheme.textSecondary,
                                   fontSize: 13,
                                 ),
                               ),
@@ -168,19 +156,17 @@ class _GeminiAssistantBody extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 14),
-
-              // Question + Response Display
               Expanded(
                 flex: 3,
                 child: Container(
                   padding: const EdgeInsets.all(14),
                   decoration: BoxDecoration(
-                    color: const Color(0xFF131926),
+                    color: AppTheme.surface,
                     borderRadius: BorderRadius.circular(16),
                     border: Border.all(
                       color: assistant.errorMessage != null
-                          ? const Color(0xFFFF3366)
-                          : const Color(0xFF00E5FF).withValues(alpha: 0.35),
+                          ? AppTheme.alertDanger.withValues(alpha: 0.6)
+                          : AppTheme.borderSubtle,
                     ),
                   ),
                   child: SingleChildScrollView(
@@ -191,7 +177,7 @@ class _GeminiAssistantBody extends StatelessWidget {
                           Text(
                             'Q: ${assistant.lastQuestion}',
                             style: const TextStyle(
-                              color: Color(0xFF00E5FF),
+                              color: AppTheme.primary,
                               fontSize: 13,
                               fontWeight: FontWeight.w600,
                             ),
@@ -202,26 +188,26 @@ class _GeminiAssistantBody extends StatelessWidget {
                           Text(
                             assistant.errorMessage!,
                             style: const TextStyle(
-                              color: Color(0xFFFF3366),
+                              color: AppTheme.alertDanger,
                               fontSize: 15,
-                              height: 1.4,
+                              height: 1.45,
                             ),
                           )
                         else if (assistant.responseText.isNotEmpty)
                           Text(
                             assistant.responseText,
                             style: const TextStyle(
-                              color: Colors.white,
+                              color: AppTheme.textPrimary,
                               fontSize: 17,
                               fontWeight: FontWeight.w500,
-                              height: 1.4,
+                              height: 1.45,
                             ),
                           )
                         else
                           const Text(
                             'Ask about obstacles, doors, chairs, or objects in front of you.',
                             style: TextStyle(
-                              color: Colors.white54,
+                              color: AppTheme.textSecondary,
                               fontSize: 14,
                             ),
                           ),
@@ -231,8 +217,6 @@ class _GeminiAssistantBody extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 14),
-
-              // Action Buttons
               Row(
                 children: [
                   Expanded(
@@ -243,15 +227,13 @@ class _GeminiAssistantBody extends StatelessWidget {
                         onPressed: assistant.isBusy
                             ? null
                             : () => assistant.describeRoom(),
-                        icon: const Icon(Icons.auto_awesome_rounded, size: 18),
-                        label: const Text('DESCRIBE ROOM'),
+                        icon: const Icon(
+                          Icons.center_focus_strong_rounded,
+                          size: 18,
+                        ),
+                        label: const Text('Describe Room'),
                         style: ElevatedButton.styleFrom(
-                          backgroundColor: const Color(0xFF00E5FF),
-                          foregroundColor: Colors.black,
                           padding: const EdgeInsets.symmetric(vertical: 16),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(14),
-                          ),
                         ),
                       ),
                     ),
@@ -261,7 +243,7 @@ class _GeminiAssistantBody extends StatelessWidget {
                     child: Semantics(
                       button: true,
                       label: 'Ask Gemini a question using microphone',
-                      child: ElevatedButton.icon(
+                      child: OutlinedButton.icon(
                         onPressed: assistant.isBusy
                             ? null
                             : () => assistant.startVoiceQuestion(),
@@ -273,16 +255,17 @@ class _GeminiAssistantBody extends StatelessWidget {
                         ),
                         label: Text(
                           assistant.state == AssistantSessionState.listening
-                              ? 'LISTENING...'
-                              : 'ASK (MIC)',
+                              ? 'Listening...'
+                              : 'Ask (Mic)',
                         ),
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: const Color(0xFF1E2638),
-                          foregroundColor: const Color(0xFF00E5FF),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: AppTheme.primary,
+                          side: BorderSide(
+                            color: AppTheme.primary.withValues(alpha: 0.6),
+                          ),
                           padding: const EdgeInsets.symmetric(vertical: 16),
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(14),
-                            side: const BorderSide(color: Color(0xFF00E5FF)),
                           ),
                         ),
                       ),
@@ -302,10 +285,12 @@ class _GeminiAssistantBody extends StatelessWidget {
                     }
                   },
                   icon: const Icon(Icons.stop_circle_outlined, size: 18),
-                  label: const Text('STOP & EXIT ASSISTANT'),
+                  label: const Text('Stop & Exit Assistant'),
                   style: OutlinedButton.styleFrom(
-                    foregroundColor: const Color(0xFFFF3366),
-                    side: const BorderSide(color: Color(0xFFFF3366)),
+                    foregroundColor: AppTheme.alertDanger,
+                    side: BorderSide(
+                      color: AppTheme.alertDanger.withValues(alpha: 0.6),
+                    ),
                     padding: const EdgeInsets.symmetric(vertical: 14),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(14),

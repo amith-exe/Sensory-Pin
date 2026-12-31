@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../ui/theme/app_theme.dart';
 import 'app_config.dart';
 
 /// Represents a detected object bounding box with associated label,
@@ -42,13 +43,13 @@ class DetectionResult {
   Color get boxColor {
     switch (alertLevel) {
       case AlertLevel.danger:
-        return const Color(0xFFFF3366); // Neon Red/Pink
+        return AppTheme.alertDanger;
       case AlertLevel.caution:
-        return const Color(0xFFFFB800); // Amber/Yellow
+        return AppTheme.alertCaution;
       case AlertLevel.safe:
-        return const Color(0xFF00FF66); // Bright Green
+        return AppTheme.alertSafe;
       case AlertLevel.unknown:
-        return const Color(0xFF00E5FF); // Electric Cyan
+        return AppTheme.primary;
     }
   }
 

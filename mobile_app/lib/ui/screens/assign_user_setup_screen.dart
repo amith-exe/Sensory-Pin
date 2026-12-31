@@ -31,6 +31,8 @@ class _AssignUserSetupScreenState extends State<AssignUserSetupScreen> {
   bool _vibrationAlerts = true;
   double _speechSpeed = 0.5;
   bool _isSaving = false;
+  bool _hasExistingHashedPin = false;
+  String _existingStoredPin = '';
   String? _error;
   AuthProviderType _authProvider = AuthProviderType.manual;
 
@@ -50,8 +52,11 @@ class _AssignUserSetupScreenState extends State<AssignUserSetupScreen> {
     _phone = TextEditingController(
       text: p.emergencyPhone.isEmpty ? p.caregiverPhone : p.emergencyPhone,
     );
+    final storedPin = p.lockPin.isEmpty ? p.caretakerPin : p.lockPin;
+    _existingStoredPin = storedPin;
+    _hasExistingHashedPin = storedPin.startsWith('sha256:');
     _pin = TextEditingController(
-      text: p.lockPin.isEmpty ? p.caretakerPin : p.lockPin,
+      text: _hasExistingHashedPin ? '' : storedPin,
     );
     _authProvider = p.authProvider;
     _disability = p.isDeafBlind ? DisabilityType.deafBlind : p.disabilityType;
@@ -112,9 +117,9 @@ class _AssignUserSetupScreenState extends State<AssignUserSetupScreen> {
 
   Future<void> _save() async {
     final pin = _pin.text.trim();
+    final keepExistingPin = pin.isEmpty && _hasExistingHashedPin;
     if (_phone.text.trim().isEmpty ||
-        pin.length != 4 ||
-        int.tryParse(pin) == null) {
+        (!keepExistingPin && (pin.length != 4 || int.tryParse(pin) == null))) {
       setState(
         () => _error = 'Enter an emergency contact number and a 4-digit Settings Lock PIN.',
       );
@@ -146,7 +151,7 @@ class _AssignUserSetupScreenState extends State<AssignUserSetupScreen> {
       dangerThresholdCm: dangerByPreset[_alertPreset]!,
       cautionThresholdCm: cautionByPreset[_alertPreset]!,
       caregiverPhone: _phone.text.trim(),
-      caretakerPin: pin,
+      caretakerPin: keepExistingPin ? _existingStoredPin : pin,
       hapticsEnabled: _isDeafBlind ? true : _vibrationAlerts,
       ttsEnabled: _isBlind && _voiceGuidance,
       ttsSpeechRate: _speechSpeed,
@@ -302,21 +307,49 @@ class _AssignUserSetupScreenState extends State<AssignUserSetupScreen> {
         Icons.hearing_disabled_rounded,
         'Visual and vibration alerts',
       ),
+      const SizedBox(height: 12),
+      Builder(
+        builder: (context) {
+          final preset = AssistiveProfilePreset.forDisability(_disability);
+          final bannerColor =
+              _isDeafBlind ? AppTheme.alertCaution : AppTheme.primary;
+          return Semantics(
+            liveRegion: true,
+            child: Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: bannerColor.withValues(alpha: 0.12),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: bannerColor.withValues(alpha: 0.35)),
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(
+                    _isDeafBlind
+                        ? Icons.hearing_disabled_rounded
+                        : Icons.tune_rounded,
+                    color: bannerColor,
+                    size: 18,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      preset.summary,
+                      style: TextStyle(color: bannerColor, fontSize: 12),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
       if (_isDeafBlind) ...[
-        const SizedBox(height: 12),
-        Semantics(
-          liveRegion: true,
-          child: Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: AppTheme.alertCaution.withValues(alpha: .14),
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: const Text(
-              'Zero-Audio Guarantee: voice and speech controls are disabled.',
-              style: TextStyle(color: AppTheme.alertCaution),
-            ),
-          ),
+        const SizedBox(height: 8),
+        const Text(
+          'Zero-Audio Guarantee: voice and speech controls are disabled.',
+          style: TextStyle(color: AppTheme.alertCaution, fontSize: 12),
         ),
       ],
       _errorWidget(),
@@ -380,7 +413,9 @@ class _AssignUserSetupScreenState extends State<AssignUserSetupScreen> {
       const SizedBox(height: 10),
       _textField(
         _pin,
-        '4-Digit Settings Lock PIN',
+        _hasExistingHashedPin
+            ? 'New 4-Digit PIN (optional)'
+            : '4-Digit Settings Lock PIN',
         TextInputType.number,
         obscure: true,
         formatters: [
@@ -388,11 +423,13 @@ class _AssignUserSetupScreenState extends State<AssignUserSetupScreen> {
           LengthLimitingTextInputFormatter(4),
         ],
       ),
-      const Padding(
-        padding: EdgeInsets.only(top: 5, bottom: 12),
+      Padding(
+        padding: const EdgeInsets.only(top: 5, bottom: 12),
         child: Text(
-          'Hold the wearer device control for 3 seconds, then enter this PIN to edit settings.',
-          style: TextStyle(color: Colors.white60, fontSize: 12),
+          _hasExistingHashedPin
+              ? 'PIN saved securely — enter 4 digits only if you want to change it.'
+              : 'Hold the wearer device control for 3 seconds, then enter this PIN to edit settings.',
+          style: AppTheme.captionStyle,
         ),
       ),
       _PermissionTile(

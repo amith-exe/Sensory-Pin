@@ -10,6 +10,7 @@ import 'assign_user_setup_screen.dart';
 import 'assistive_session_screen.dart';
 import 'home_screen.dart';
 import 'role_selection_login_screen.dart';
+import 'user_location_screen.dart';
 
 /// Caretaker control dashboard showing USB-OTG status, feature readiness,
 /// haptic vibration tests, and one-tap handoff to User Accessibility Mode.
@@ -313,10 +314,83 @@ class CaretakerDashboardScreen extends StatelessWidget {
               ),
               const SizedBox(height: 8),
               _ReadinessRow(
-                icon: Icons.auto_awesome_rounded,
-                title: 'Room Description',
-                badge: 'AVAILABLE IN SESSION',
-                color: AppTheme.primaryCyan,
+                icon: Icons.center_focus_strong_rounded,
+                title: 'Gemini Vision (#6)',
+                badge: controller.hasGeminiKey
+                    ? 'CONFIGURED IN DEV'
+                    : 'NOT SET IN DEV',
+                color: controller.hasGeminiKey
+                    ? AppTheme.alertSafe
+                    : AppTheme.alertCaution,
+              ),
+
+              const SizedBox(height: 22),
+
+              // User Location & History Log (#29)
+              const Text(
+                'Wearer Location & History',
+                style: AppTheme.sectionHeaderStyle,
+              ),
+              const SizedBox(height: 10),
+              Semantics(
+                button: true,
+                label: 'View user location and history log',
+                child: InkWell(
+                  onTap: () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => const UserLocationScreen(),
+                      ),
+                    );
+                  },
+                  borderRadius: BorderRadius.circular(14),
+                  child: Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: AppTheme.surface,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(
+                        color: (controller.latestLocation?.isSosEvent ?? false)
+                            ? AppTheme.alertDanger.withValues(alpha: 0.6)
+                            : AppTheme.borderSubtle,
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        AppTheme.iconBadge(
+                          Icons.my_location_rounded,
+                          color:
+                              (controller.latestLocation?.isSosEvent ?? false)
+                                  ? AppTheme.alertDanger
+                                  : AppTheme.primary,
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Text(
+                                'View User Location & Log',
+                                style: AppTheme.accessibleTitleStyle,
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                controller.latestLocation != null
+                                    ? '${controller.latestLocation!.coordinatesLabel} · ${controller.locationHistory.length} events'
+                                    : 'Open location map link & history log',
+                                style: AppTheme.captionStyle,
+                              ),
+                            ],
+                          ),
+                        ),
+                        const Icon(
+                          Icons.chevron_right_rounded,
+                          color: AppTheme.textSecondary,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
               ),
 
               const SizedBox(height: 22),
