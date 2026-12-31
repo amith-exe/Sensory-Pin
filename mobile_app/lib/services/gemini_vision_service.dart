@@ -218,7 +218,7 @@ class GeminiVisionService {
     final trimmedKey = apiKey.trim();
     if (trimmedKey.isEmpty) {
       throw const GeminiServiceException(
-        'Gemini API key not configured. Add it in Caretaker Setup or Settings.',
+        'Room description is unavailable right now.',
       );
     }
 
