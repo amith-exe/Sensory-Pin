@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../models/detection_result.dart';
+import '../theme/app_theme.dart';
 
 /// CustomPainter rendering assistive HUD bounding boxes, corner brackets,
 /// class labels, and attached LiDAR distance tags on top of the live video feed.
@@ -115,7 +116,7 @@ class BoundingBoxPainter extends CustomPainter {
 
   void _paintCentralCrosshairs(Canvas canvas, Size size) {
     final paint = Paint()
-      ..color = const Color(0xFF00E5FF).withValues(alpha: 0.25)
+      ..color = AppTheme.primary.withValues(alpha: 0.30)
       ..strokeWidth = 1.0;
 
     final center = Offset(size.width / 2.0, size.height / 2.0);

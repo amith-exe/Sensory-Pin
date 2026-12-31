@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
 import '../../models/app_config.dart';
+import '../theme/app_theme.dart';
 
 /// Real-time distance indicator card displaying numerical distance in centimeters
-/// and color-coded proximity warnings (or active YOLO count in camera-only mode).
+/// and semantic proximity status (or active YOLO count in camera-only mode).
 class DistanceIndicator extends StatelessWidget {
   final int distanceMm;
   final AlertLevel alertLevel;
@@ -26,56 +27,54 @@ class DistanceIndicator extends StatelessWidget {
     IconData statusIcon;
 
     if (isCameraOnly) {
-      alertColor = const Color(0xFF00E5FF);
-      statusText = 'CAMERA YOLO MODE';
+      alertColor = AppTheme.primary;
+      statusText = 'Camera YOLO';
       statusIcon = Icons.center_focus_strong_rounded;
     } else {
       switch (alertLevel) {
         case AlertLevel.danger:
-          alertColor = const Color(0xFFFF3366);
-          statusText = 'CRITICAL PROXIMITY';
+          alertColor = AppTheme.alertDanger;
+          statusText = 'Critical Proximity';
           statusIcon = Icons.warning_amber_rounded;
           break;
         case AlertLevel.caution:
-          alertColor = const Color(0xFFFFB800);
-          statusText = 'CAUTION OBSTACLE';
+          alertColor = AppTheme.alertCaution;
+          statusText = 'Caution Obstacle';
           statusIcon = Icons.info_outline_rounded;
           break;
         case AlertLevel.safe:
-          alertColor = const Color(0xFF00FF66);
-          statusText = 'CLEAR PATH';
+          alertColor = AppTheme.alertSafe;
+          statusText = 'Clear Path';
           statusIcon = Icons.check_circle_outline_rounded;
           break;
         case AlertLevel.unknown:
-          alertColor = Colors.grey;
-          statusText = 'NO TARGET IN FOV';
+          alertColor = AppTheme.textMuted;
+          statusText = 'No Target';
           statusIcon = Icons.radar_rounded;
           break;
       }
     }
 
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
       decoration: BoxDecoration(
-        color: const Color(0xFF131926).withValues(alpha: 0.92),
-        borderRadius: BorderRadius.circular(16),
+        color: AppTheme.surface.withValues(alpha: 0.94),
+        borderRadius: BorderRadius.circular(14),
         border: Border.all(
-          color: alertColor.withValues(alpha: 0.5),
-          width: 1.5,
+          color: alertColor.withValues(alpha: 0.55),
+          width: 1.2,
         ),
-        boxShadow: [
-          BoxShadow(
-            color: alertColor.withValues(alpha: 0.15),
-            blurRadius: 12,
-            spreadRadius: 2,
-          ),
-        ],
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(statusIcon, color: alertColor, size: 28),
-          const SizedBox(width: 12),
+          AppTheme.iconBadge(
+            statusIcon,
+            color: alertColor,
+            size: 38,
+            iconSize: 20,
+          ),
+          const SizedBox(width: 11),
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
@@ -84,12 +83,11 @@ class DistanceIndicator extends StatelessWidget {
                 statusText,
                 style: TextStyle(
                   color: alertColor,
-                  fontSize: 10,
-                  fontWeight: FontWeight.bold,
-                  letterSpacing: 1.2,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
                 ),
               ),
-              const SizedBox(height: 2),
+              const SizedBox(height: 1),
               if (isCameraOnly)
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.baseline,
@@ -98,18 +96,17 @@ class DistanceIndicator extends StatelessWidget {
                     Text(
                       '$detectedCount',
                       style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 26,
-                        fontWeight: FontWeight.bold,
-                        letterSpacing: 0.5,
+                        color: AppTheme.textPrimary,
+                        fontSize: 24,
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
-                    const SizedBox(width: 6),
+                    const SizedBox(width: 5),
                     Text(
                       detectedCount == 1 ? 'object' : 'objects',
-                      style: TextStyle(
-                        color: Colors.white.withValues(alpha: 0.7),
-                        fontSize: 13,
+                      style: const TextStyle(
+                        color: AppTheme.textSecondary,
+                        fontSize: 12,
                         fontWeight: FontWeight.w500,
                       ),
                     ),
@@ -123,18 +120,17 @@ class DistanceIndicator extends StatelessWidget {
                     Text(
                       distanceMm > 0 ? distCm.toStringAsFixed(1) : '--',
                       style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 26,
-                        fontWeight: FontWeight.bold,
-                        letterSpacing: 0.5,
+                        color: AppTheme.textPrimary,
+                        fontSize: 24,
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
                     const SizedBox(width: 4),
-                    Text(
+                    const Text(
                       'cm',
                       style: TextStyle(
-                        color: Colors.white.withValues(alpha: 0.7),
-                        fontSize: 13,
+                        color: AppTheme.textSecondary,
+                        fontSize: 12,
                         fontWeight: FontWeight.w500,
                       ),
                     ),

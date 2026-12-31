@@ -2,6 +2,8 @@
 
 This document defines the prioritized roadmap, complete **App User Flow**, **Hardware Switch User Flow**, and technical architecture for the next phase of **Sensory-Pin** on the **`dev`** branch.
 
+> **Finalized Hardware UX & Electrical Schematic:** See [`docs/HARDWARE_UX_AND_WIRING_SPEC.md`](HARDWARE_UX_AND_WIRING_SPEC.md) for the consolidated feature triage across all open issues, exact ESP32-S3 pin-to-pin wiring (`3` haptic motors + `3` tactile switches), MOSFET/NPN motor driver schematic, and USB-C OTG current budget.
+
 ---
 
 ## 🎯 Priority Order
